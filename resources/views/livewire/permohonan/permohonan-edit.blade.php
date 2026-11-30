@@ -27,15 +27,17 @@
                 wire:click="saveDraft"
                 class="min-h-[44px] px-4 py-2.5 rounded-full border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer"
             >
-                Simpan Perubahan Draft
+                {{ $isAwaitingBudget ? 'Simpan Perubahan' : 'Simpan Perubahan Draft' }}
             </button>
-            <button
-                type="button"
-                wire:click="submitNow"
-                class="min-h-[44px] px-5 py-2.5 rounded-full bg-[#1E60D5] hover:bg-[#0F2F57] text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer"
-            >
-                Simpan & Ajukan Sekarang
-            </button>
+            @unless ($isAwaitingBudget)
+                <button
+                    type="button"
+                    wire:click="submitNow"
+                    class="min-h-[44px] px-5 py-2.5 rounded-full bg-[#1E60D5] hover:bg-[#0F2F57] text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer"
+                >
+                    Simpan & Ajukan Sekarang
+                </button>
+            @endunless
         </div>
     </div>
 
@@ -43,7 +45,7 @@
     <div class="space-y-6">
 
         {{-- KHUSUS PETUGAS TU / ADMIN / KEUANGAN: Pilih pejabat pemohon --}}
-        @if ($isTu)
+        @if ($canEditRouting)
             <div class="bg-blue-50/60 border border-blue-200 rounded-2xl p-4 sm:p-5 space-y-3.5 shadow-2xs">
                 <div class="flex items-center justify-between flex-wrap gap-2 pb-2 border-b border-blue-100">
                     <div class="flex items-center gap-2">
@@ -97,13 +99,13 @@
             </div>
         @endif
 
-        @if (!$isTu && $this->atasNamaUser && $this->atasNamaUser->id !== auth()->id())
+        @if (!$canEditRouting && $this->atasNamaUser && $this->atasNamaUser->id !== auth()->id())
             <div class="bg-amber-50/70 border border-amber-200 rounded-2xl p-4 flex items-center gap-3 text-xs text-amber-900 shadow-2xs">
                 <svg class="w-5 h-5 text-amber-600 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
                 </svg>
                 <span>
-                    Pengajuan ini dibuat atas nama atasan: <strong>{{ $this->atasNamaUser->name }}</strong> ({{ $this->atasNamaUser->jabatan ?? $this->atasNamaUser->leveling?->nama ?? 'Supervisor Unit' }}).
+                    Pemohon: <strong>{{ $this->atasNamaUser->name }}</strong> ({{ $this->atasNamaUser->jabatan ?? $this->atasNamaUser->leveling?->nama ?? 'Supervisor Unit' }}).
                 </span>
             </div>
         @endif
@@ -118,9 +120,9 @@
                 {{-- Program (Nama Mata Anggaran) --}}
                 <div>
                     <label for="program" class="block text-xs font-semibold text-slate-700 mb-1">
-                        Program (Nama Mata Anggaran) {{ $isTu ? '*' : '' }}
+                        Program (Nama Mata Anggaran) {{ $canEditRouting ? '*' : '' }}
                     </label>
-                    @if ($isTu)
+                    @if ($canEditRouting)
                         <input
                             type="text"
                             id="program"
@@ -145,7 +147,11 @@
                     <label for="unit_id" class="block text-xs font-semibold text-slate-700 mb-1">
                         Unit / Divisi Pengaju *
                     </label>
-                    @if ($this->hasAutoUnit)
+                    @if ($isAwaitingBudget)
+                        <div class="min-h-[44px] rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs text-slate-600">
+                            {{ $this->unitDisplayText }}
+                        </div>
+                    @elseif ($this->hasAutoUnit)
                         <div class="relative">
                             <input
                                 type="text"
@@ -165,7 +171,7 @@
                         <p class="text-[11px] text-slate-500 mt-1">
                             Otomatis dari unit/divisi {{ $this->atasNamaUser->name }} ({{ $this->atasNamaUser->jabatan ?? $this->atasNamaUser->leveling?->nama ?? 'Pemohon' }}).
                         </p>
-                    @elseif ($isTu && ! $this->user_id)
+                    @elseif ($canEditRouting && ! $this->user_id)
                         <div class="relative">
                             <input
                                 type="text"
@@ -271,7 +277,7 @@
 
                 {{-- Mata Anggaran / Pos Anggaran (Khusus TU / Admin) --}}
                 <div>
-                    @if ($isTu)
+                    @if ($canEditRouting)
                         <label for="kode_anggaran_id" class="block text-xs font-semibold text-slate-700 mb-1">
                             Pos Anggaran (Mata Anggaran) *
                         </label>
@@ -381,7 +387,7 @@
                             </div>
                         @else
                             <div class="min-h-[44px] rounded-xl border border-blue-200 bg-blue-50/60 px-3.5 py-2.5 flex items-center text-xs text-[#0F2F57]">
-                                Akan ditetapkan oleh Petugas TU setelah diajukan.
+                                {{ $isAwaitingBudget ? 'Ditetapkan dari halaman detail permohonan.' : 'Akan ditetapkan oleh Petugas TU setelah diajukan.' }}
                             </div>
                         @endif
                     @endif
@@ -389,7 +395,7 @@
             </div>
 
             {{-- Live Budget Monitor Card (Khusus TU / Admin) --}}
-            @if ($isTu && $budgetInfo)
+            @if ($canEditRouting && $budgetInfo)
                 <div class="mt-4 pt-4 border-t border-slate-100">
                     <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 p-3.5 rounded-xl {{ $isOverBudget ? 'bg-red-50/70 border border-red-200' : 'bg-slate-50 border border-slate-100' }}">
                         <div>
@@ -596,7 +602,7 @@
                                 Diajukan oleh Kepala Divisi Keuangan &rarr; langsung berstatus Disetujui (Mengikat Anggaran).
                             @elseif ($approvalChainPreview)
                                 Alur otomatis mengikuti jabatan pemohon:
-                                @if (! $isTu && ! $kode_anggaran_id)
+                                @if (! $canEditRouting && ! $kode_anggaran_id)
                                     Penetapan Pos Anggaran (TU) &rarr;
                                 @endif
                                 @if ($approvalChainPreview['step1'])
@@ -759,15 +765,17 @@
                 wire:click="saveDraft"
                 class="min-h-[44px] px-5 py-2.5 rounded-full border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
             >
-                Simpan Perubahan Draft
+                {{ $isAwaitingBudget ? 'Simpan Perubahan' : 'Simpan Perubahan Draft' }}
             </button>
-            <button
-                type="button"
-                wire:click="submitNow"
-                class="min-h-[44px] px-6 py-2.5 rounded-full bg-[#1E60D5] hover:bg-[#0F2F57] text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer"
-            >
-                Simpan & Ajukan Sekarang
-            </button>
+            @unless ($isAwaitingBudget)
+                <button
+                    type="button"
+                    wire:click="submitNow"
+                    class="min-h-[44px] px-6 py-2.5 rounded-full bg-[#1E60D5] hover:bg-[#0F2F57] text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer"
+                >
+                    Simpan & Ajukan Sekarang
+                </button>
+            @endunless
         </div>
         @error('pemohon_limit')
             <p class="text-xs text-red-600 text-right mt-1">{{ $message }}</p>

@@ -36,6 +36,9 @@ class PermohonanEdit extends Component
     #[Locked]
     public int $permohonanId;
 
+    #[Locked]
+    public bool $isAwaitingBudget = false;
+
     public string $program = '';
 
     public string $nama_kegiatan = '';
@@ -69,6 +72,7 @@ class PermohonanEdit extends Component
         $p = Permohonan::with(['items', 'user'])->findOrFail($id);
 
         abort_unless($user && $user->can('update', $p), 403, 'Dokumen ini tidak dapat diedit.');
+        $this->isAwaitingBudget = $p->status === 'menunggu_tu';
 
         $this->program = $p->program ?? '';
         $this->nama_kegiatan = $p->nama_kegiatan ?? '';
@@ -103,6 +107,12 @@ class PermohonanEdit extends Component
 
     public function updatedUnitId(?int $value): void
     {
+        if (! $this->canEditRouting) {
+            $this->enforceSubmitterIntegrity();
+
+            return;
+        }
+
         if (! $value) {
             return;
         }
@@ -131,11 +141,11 @@ class PermohonanEdit extends Component
         }
     }
 
-    public function getIsTuProperty(): bool
+    public function getCanEditRoutingProperty(): bool
     {
         $user = Auth::user();
 
-        return (bool) ($user && ($user->is_petugas_input || $user->isAdmin()));
+        return ! $this->isAwaitingBudget && $user && ($user->is_petugas_input || $user->isAdmin());
     }
 
     public function getAtasNamaUserProperty(): ?User
@@ -164,7 +174,7 @@ class PermohonanEdit extends Component
 
     protected function enforceSubmitterIntegrity(?Permohonan $existing = null): void
     {
-        if ($this->isTu) {
+        if ($this->canEditRouting) {
             return;
         }
 
@@ -185,7 +195,7 @@ class PermohonanEdit extends Component
         $chain = (new PermohonanWorkflow)->resolveApprovalChain($pemohon, $this->selectedUnit);
 
         // Jika diajukan TU/Admin atas nama Kadiv Keuangan atau non-TU tanpa Pos Anggaran, wajib konfirmasi Keuangan
-        if ($chain['mode'] === 'kadiv_keuangan' && ($pemohon->id !== Auth::id() || ! $this->isTu)) {
+        if ($chain['mode'] === 'kadiv_keuangan' && ($pemohon->id !== Auth::id() || ! $this->canEditRouting)) {
             $keuStep = [
                 'role_key' => 'keuangan',
                 'label' => 'Keuangan',
@@ -220,7 +230,7 @@ class PermohonanEdit extends Component
 
     public function updatedCreatorLevel(): void
     {
-        if (! $this->isTu) {
+        if (! $this->canEditRouting) {
             $this->enforceSubmitterIntegrity();
 
             return;
@@ -232,7 +242,7 @@ class PermohonanEdit extends Component
 
     public function updatedUserId(?int $value): void
     {
-        if (! $this->isTu) {
+        if (! $this->canEditRouting) {
             $this->enforceSubmitterIntegrity();
 
             return;
@@ -255,7 +265,7 @@ class PermohonanEdit extends Component
 
     public function updatedKodeAnggaranId(?int $value): void
     {
-        if (! $this->isTu) {
+        if (! $this->canEditRouting) {
             $this->kode_anggaran_id = Permohonan::whereKey($this->permohonanId)->value('kode_anggaran_id');
 
             return;
@@ -287,7 +297,7 @@ class PermohonanEdit extends Component
     public function addItem(): void
     {
         $sumberDana = $this->sumber_dana_id ? SumberDana::find($this->sumber_dana_id) : null;
-        $defaultAsnaf = ($sumberDana && $sumberDana->butuh_asnaf)
+        $defaultAsnaf = ($this->canEditRouting && $sumberDana?->butuh_asnaf)
             ? Asnaf::where('nama', 'Amil')->value('id')
             : null;
 
@@ -372,22 +382,35 @@ class PermohonanEdit extends Component
 
     public function deleteExistingLampiran(int $lampiranId): void
     {
-        $existing = Permohonan::findOrFail($this->permohonanId);
-        abort_unless(Auth::user()?->can('update', $existing), 403, 'Dokumen ini tidak dapat diedit.');
+        DB::transaction(function () use ($lampiranId) {
+            $existing = Permohonan::lockForUpdate()->findOrFail($this->permohonanId);
+            $this->authorizeEdit($existing);
 
-        $lampiran = $existing->lampiran()
-            ->where('id', $lampiranId)
-            ->where('jenis', 'bukti')
-            ->firstOrFail();
+            $lampiran = $existing->lampiran()
+                ->where('id', $lampiranId)
+                ->where('jenis', 'bukti')
+                ->firstOrFail();
 
-        $before = $lampiran->toArray();
-        if ($lampiran->path !== '' && Storage::disk('local')->exists($lampiran->path)) {
-            Storage::disk('local')->delete($lampiran->path);
-        }
-        $lampiran->delete();
+            $before = $lampiran->toArray();
+            if ($lampiran->path !== '' && Storage::disk('local')->exists($lampiran->path)) {
+                Storage::disk('local')->delete($lampiran->path);
+            }
+            $lampiran->delete();
 
-        (new AuditLogger)->log('permohonan.lampiran_deleted', $existing, $before, null);
+            (new AuditLogger)->log('permohonan.lampiran_deleted', $existing, $before, null);
+        });
+
         session()->flash('success', 'Lampiran permohonan berhasil dihapus.');
+    }
+
+    private function authorizeEdit(Permohonan $permohonan): void
+    {
+        abort_unless(
+            Auth::user()?->can('update', $permohonan)
+                && $this->isAwaitingBudget === ($permohonan->status === 'menunggu_tu'),
+            403,
+            'Dokumen ini tidak dapat diedit.',
+        );
     }
 
     private function formatMaxKbLabel(int $maxKb): string
@@ -401,8 +424,8 @@ class PermohonanEdit extends Component
 
     protected function validateForm(): void
     {
-        if ($this->atasNamaUser?->unit_id) {
-            $this->unit_id = $this->atasNamaUser->unit_id;
+        if ($this->canEditRouting && ($unitId = $this->atasNamaUser?->unit_id)) {
+            $this->unit_id = $unitId;
         }
 
         if ($this->kode_anggaran_id && empty($this->program)) {
@@ -411,15 +434,17 @@ class PermohonanEdit extends Component
                 $this->program = $kode->nama;
             }
         }
+        $needsAsnaf = (bool) SumberDana::find($this->sumber_dana_id)?->butuh_asnaf;
         foreach ($this->items as $idx => $item) {
             if (isset($item['jumlah_diminta']) && is_string($item['jumlah_diminta'])) {
                 $clean = preg_replace('/\D/', '', $item['jumlah_diminta']);
                 $this->items[$idx]['jumlah_diminta'] = $clean !== '' ? (int) $clean : null;
             }
+            if (! $needsAsnaf) {
+                $this->items[$idx]['asnaf_id'] = null;
+            }
         }
 
-        $sumberDana = SumberDana::find($this->sumber_dana_id);
-        $needsAsnaf = $sumberDana && $sumberDana->butuh_asnaf;
         $maxKb = max(100, (int) (Setting::get('lampiran.max_kb', 5120) ?: 5120));
         $maxMbLabel = $this->formatMaxKbLabel($maxKb);
 
@@ -440,7 +465,7 @@ class PermohonanEdit extends Component
             $rules['items.*.asnaf_id'] = ['required', 'exists:asnaf,id'];
         }
 
-        if ($this->isTu) {
+        if ($this->canEditRouting) {
             $rules['program'] = ['required', 'string', 'max:255'];
             $rules['kode_anggaran_id'] = [
                 'required',
@@ -490,14 +515,13 @@ class PermohonanEdit extends Component
 
     public function saveDraft(): void
     {
-        $existing = Permohonan::findOrFail($this->permohonanId);
-        abort_unless(Auth::user()?->can('update', $existing), 403, 'Dokumen ini tidak dapat diedit.');
-        $this->enforceSubmitterIntegrity($existing);
-        $this->validateForm();
+        $permohonan = DB::transaction(function () {
+            $p = Permohonan::lockForUpdate()->findOrFail($this->permohonanId);
+            $this->authorizeEdit($p);
+            $this->enforceSubmitterIntegrity($p);
+            $this->validateForm();
 
-        $workflow = new PermohonanWorkflow;
-        $permohonan = DB::transaction(function () use ($workflow) {
-            $p = Permohonan::findOrFail($this->permohonanId);
+            $workflow = new PermohonanWorkflow;
             $before = $p->toArray();
             $programName = $this->kode_anggaran_id
                 ? (KodeAnggaran::find($this->kode_anggaran_id)?->nama ?: $this->program)
@@ -507,13 +531,13 @@ class PermohonanEdit extends Component
                 'unit_id' => $this->unit_id,
                 'user_id' => $this->user_id ?: Auth::id(),
                 'kode_anggaran_id' => $this->kode_anggaran_id,
-                'program' => $programName,
+                'program' => $this->isAwaitingBudget ? $p->program : $programName,
                 'nama_kegiatan' => $this->nama_kegiatan,
                 'tgl_mulai' => $this->tgl_mulai,
                 'tgl_selesai' => $this->tgl_selesai ?: null,
                 'sumber_dana_id' => $this->sumber_dana_id,
                 'total_diminta' => $this->totalDiminta,
-                'catatan_over' => $this->isTu ? ($this->isOverBudget ? $this->catatan_over : null) : $p->catatan_over,
+                'catatan_over' => $this->canEditRouting ? ($this->isOverBudget ? $this->catatan_over : null) : $p->catatan_over,
             ]);
 
             // Sync items
@@ -552,19 +576,21 @@ class PermohonanEdit extends Component
                 $workflow->simpanLampiranPermohonan($p, Auth::user(), $file);
             }
 
-            (new AuditLogger)->log('permohonan.updated_draft', $p, $before, $p->fresh()->toArray());
+            $action = $this->isAwaitingBudget ? 'permohonan.updated_by_tu' : 'permohonan.updated_draft';
+            (new AuditLogger)->log($action, $p, $before, $p->fresh()->toArray());
 
             return $p;
         });
 
-        session()->flash('success', "Draft permohonan dana {$permohonan->no_pengajuan} berhasil diperbarui.");
+        session()->flash('success', "Permohonan dana {$permohonan->no_pengajuan} berhasil diperbarui.");
         $this->redirect(route('permohonan.detail', $permohonan->id), navigate: true);
     }
 
     public function submitNow(): void
     {
+        abort_if($this->isAwaitingBudget, 403);
         $existing = Permohonan::findOrFail($this->permohonanId);
-        abort_unless(Auth::user()?->can('update', $existing), 403, 'Dokumen ini tidak dapat diedit.');
+        $this->authorizeEdit($existing);
         $this->enforceSubmitterIntegrity($existing);
 
         if ($this->isOverPemohonLimit) {
@@ -591,7 +617,8 @@ class PermohonanEdit extends Component
 
         try {
             $permohonan = DB::transaction(function () {
-                $p = Permohonan::findOrFail($this->permohonanId);
+                $p = Permohonan::lockForUpdate()->findOrFail($this->permohonanId);
+                $this->authorizeEdit($p);
                 $workflow = new PermohonanWorkflow;
                 $programName = $this->kode_anggaran_id
                     ? (KodeAnggaran::find($this->kode_anggaran_id)?->nama ?: $this->program)
@@ -607,7 +634,7 @@ class PermohonanEdit extends Component
                     'tgl_selesai' => $this->tgl_selesai ?: null,
                     'sumber_dana_id' => $this->sumber_dana_id,
                     'total_diminta' => $this->totalDiminta,
-                    'catatan_over' => $this->isTu ? ($this->isOverBudget ? $this->catatan_over : null) : $p->catatan_over,
+                    'catatan_over' => $this->canEditRouting ? ($this->isOverBudget ? $this->catatan_over : null) : $p->catatan_over,
                 ]);
 
                 // Sync items
@@ -735,7 +762,7 @@ class PermohonanEdit extends Component
             'isOverBudget' => $this->isOverBudget,
             'requiredApprover' => $this->requiredApprover,
             'totalDiminta' => $this->totalDiminta,
-            'isTu' => $this->isTu,
+            'canEditRouting' => $this->canEditRouting,
             'creatorCandidates' => $creatorCandidates,
             'approvalChainPreview' => $this->approvalChainPreview,
             'existingLampiran' => $existingLampiran,

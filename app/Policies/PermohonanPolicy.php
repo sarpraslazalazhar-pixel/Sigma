@@ -13,7 +13,7 @@ class PermohonanPolicy
      */
     public function before(User $user, string $ability): ?bool
     {
-        if (in_array($ability, ['approveKadiv', 'approveKeuangan', 'assignBudget'], true)) {
+        if (in_array($ability, ['approveKadiv', 'approveKeuangan', 'assignBudget', 'update'], true)) {
             return null;
         }
 
@@ -68,15 +68,17 @@ class PermohonanPolicy
 
     /**
      * Memperbarui dokumen permohonan dana.
-     * Pemohon, pengusul, petugas TU, dan admin boleh memperbarui saat status draft atau perlu_perbaikan.
+     * Saat menunggu TU, izin edit mengikuti izin penetapan Pos Anggaran.
      */
     public function update(User $user, Permohonan $permohonan): bool
     {
-        $isAuthorized = $permohonan->user_id === $user->id
-            || $permohonan->pengusul_id === $user->id
-            || (bool) $user->is_petugas_input;
+        if ($permohonan->status === 'menunggu_tu') {
+            return $this->assignBudget($user, $permohonan);
+        }
 
-        return $isAuthorized && in_array($permohonan->status, ['draft', 'perlu_perbaikan'], true);
+        return in_array($permohonan->status, ['draft', 'perlu_perbaikan'], true)
+            && ($user->isAdmin() || $user->is_petugas_input
+                || $permohonan->user_id === $user->id || $permohonan->pengusul_id === $user->id);
     }
 
     /**

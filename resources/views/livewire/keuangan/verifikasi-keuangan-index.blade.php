@@ -87,11 +87,12 @@
                     <label class="grid gap-1 text-xs font-medium text-[#424750]">
                         Status antrean
                         <select
+                            wire:key="permohonan-status-filter"
                             wire:model.live="permohonanFilter"
                             class="min-h-[48px] rounded-xl border border-[#727782] bg-white px-3.5 text-sm font-normal text-[#171C22] focus:border-2 focus:border-[#0F2F57] focus:outline-hidden"
                         >
                             @foreach ($pmhTabs as $tabKey => $tabLabel)
-                                <option value="{{ $tabKey }}">{{ $tabLabel }} ({{ $permohonanCounts[$tabKey] ?? 0 }})</option>
+                                <option value="{{ $tabKey }}" @selected($permohonanFilter === $tabKey)>{{ $tabLabel }} ({{ $permohonanCounts[$tabKey] ?? 0 }})</option>
                             @endforeach
                         </select>
                     </label>
@@ -175,9 +176,14 @@
                                 </span>
                             </div>
                             <div>
-                                <span class="block text-[11px] text-[#424750]">Nominal Disetujui</span>
-                                <span class="font-bold tabular-nums {{ $pmhItem['totalDisetujui'] !== null ? 'text-[#006C4C]' : 'text-slate-500' }}">
-                                    {{ $pmhItem['totalDisetujui'] !== null ? 'Rp '.number_format($pmhItem['totalDisetujui'], 0, ',', '.') : 'Belum ditentukan' }}
+                                @php
+                                    $nominal = $pmhItem['totalDisetujui'] ?? $pmhItem['totalSementara'];
+                                @endphp
+                                <span class="block text-[11px] text-[#424750]">
+                                    {{ $pmhItem['totalSementara'] !== null ? 'Nominal Sementara' : 'Nominal Disetujui' }}
+                                </span>
+                                <span class="font-bold tabular-nums {{ $pmhItem['totalDisetujui'] !== null ? 'text-[#006C4C]' : 'text-slate-600' }}">
+                                    {{ $nominal !== null ? 'Rp '.number_format($nominal, 0, ',', '.') : 'Belum ditentukan' }}
                                 </span>
                             </div>
                             <div>
@@ -188,16 +194,16 @@
                             </div>
                         </div>
 
-                        {{-- INLINE PANEL PROSES KEUANGAN (NOMINAL PER ITEM + 3 TOMBOL: BATALKAN / SETUJUI / SETUJUI & PROSES) --}}
+                        {{-- INLINE PANEL PROSES KEUANGAN --}}
                         @if ($selectedPermohonanId === $pmhItem['id'] && $pmhItem['canApproveFinance'])
                             <div class="space-y-4 rounded-2xl border-2 border-[#DCE5F6] bg-white p-4 sm:p-5">
                                 <div class="flex items-center justify-between gap-2 border-b border-slate-100 pb-3">
                                     <div>
                                         <h3 class="text-sm font-bold text-[#0F2F57]">
-                                            Persetujuan Keuangan — {{ $pmhItem['number'] }}
+                                            Persetujuan Keuangan: {{ $pmhItem['number'] }}
                                         </h3>
                                         <p class="text-xs text-[#424750]">
-                                            Tentukan nominal disetujui per item, lalu pilih Batalkan, Setujui, atau Setujui &amp; Proses ke Pencairan PPD.
+                                            Setujui menyimpan nominal sementara. Setujui &amp; Proses memberi persetujuan final dan membuka penerbitan PPD.
                                         </p>
                                     </div>
                                     <button
@@ -338,6 +344,13 @@
                                             >
                                                 Batalkan
                                             </button>
+                                            <a
+                                                href="{{ route('permohonan.detail', ['id' => $pmhItem['id'], 'tolak' => 1]) }}"
+                                                wire:navigate
+                                                class="inline-flex min-h-[44px] items-center px-4 py-2 rounded-full border border-red-300 bg-white hover:bg-red-50 text-red-700 text-xs font-semibold transition-colors"
+                                            >
+                                                Tolak Pengajuan
+                                            </a>
                                             <button
                                                 type="button"
                                                 @click="confirmAndProcess = false; confirmOpen = true"
@@ -369,7 +382,7 @@
                                                 class="bg-white rounded-3xl border border-slate-200 shadow-xl max-w-md w-full p-6 space-y-4"
                                             >
                                                 <div class="flex items-center justify-between pb-2 border-b border-slate-100">
-                                                    <h3 class="text-base font-bold text-[#0F2F57]" x-text="confirmAndProcess ? 'Konfirmasi Setujui & Proses PPD' : 'Konfirmasi Persetujuan Keuangan'"></h3>
+                                                    <h3 class="text-base font-bold text-[#0F2F57]" x-text="confirmAndProcess ? 'Konfirmasi Setujui & Proses PPD' : 'Konfirmasi Persetujuan Sementara'"></h3>
                                                     <button
                                                         type="button"
                                                         @click="confirmOpen = false"
@@ -383,6 +396,8 @@
 
                                                 @include('livewire.partials.approval-read-carefully-warning')
 
+                                                <p class="text-xs text-slate-700" x-text="confirmAndProcess ? 'Permohonan siap diproses ke PPD dan tidak bisa ditolak lagi.' : 'Nominal disimpan, tetapi permohonan belum bisa dicairkan dan masih bisa ditolak.'"></p>
+
                                                 <div class="pt-2 border-t border-slate-100 flex items-center justify-end gap-2.5">
                                                     <button
                                                         type="button"
@@ -395,9 +410,9 @@
                                                         type="button"
                                                         @click="confirmOpen = false; if (confirmAndProcess) { $wire.setujuiDanProsesPermohonan({{ $pmhItem['id'] }}); } else { $wire.setujuiPermohonan({{ $pmhItem['id'] }}); }"
                                                         class="min-h-[42px] px-5 py-2 rounded-full text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer"
-                                                        :class="confirmAndProcess ? 'bg-[#1E60D5] hover:bg-[#0F2F57]' : 'bg-emerald-600 hover:bg-emerald-700'"
+                                                        :class="confirmAndProcess ? 'bg-[#1E60D5] hover:bg-[#0F2F57]' : 'bg-emerald-700 hover:bg-emerald-800'"
+                                                        x-text="confirmAndProcess ? 'Setujui & Proses' : 'Setujui Sementara'"
                                                     >
-                                                        Ya, Setujui Sekarang
                                                     </button>
                                                 </div>
                                             </div>
@@ -409,9 +424,9 @@
                     </li>
                 @empty
                     <li class="px-5 py-10 text-center text-sm text-[#424750]">
-                        {{ $search !== '' || $permohonanFilter !== 'menunggu_keuangan'
+                        {{ $search !== '' || $permohonanFilter !== 'semua'
                             ? 'Tidak ada Permohonan Dana yang cocok dengan filter atau pencarian.'
-                            : 'Tidak ada Permohonan Dana yang menunggu persetujuan Keuangan.' }}
+                            : 'Belum ada Permohonan Dana di antrean verifikasi.' }}
                     </li>
                 @endforelse
             </ul>
@@ -463,11 +478,12 @@
                     <label class="grid gap-1 text-xs font-medium text-[#424750]">
                         Status antrean
                         <select
+                            wire:key="laporan-status-filter"
                             wire:model.live="filterStatus"
                             class="min-h-[48px] rounded-xl border border-[#727782] bg-white px-3.5 text-sm font-normal text-[#171C22] focus:border-2 focus:border-[#0F2F57] focus:outline-hidden"
                         >
                             @foreach ($statusTabs as $tabKey => $tabLabel)
-                                <option value="{{ $tabKey }}">{{ $tabLabel }} ({{ $counts[$tabKey] ?? 0 }})</option>
+                                <option value="{{ $tabKey }}" @selected($filterStatus === $tabKey)>{{ $tabLabel }} ({{ $counts[$tabKey] ?? 0 }})</option>
                             @endforeach
                         </select>
                     </label>
@@ -699,9 +715,9 @@
                     </li>
                 @empty
                     <li class="px-5 py-10 text-center text-sm text-[#424750]">
-                        {{ $search !== '' || $filterStatus !== 'belum'
+                        {{ $search !== '' || $filterStatus !== 'semua'
                             ? 'Tidak ada Laporan yang cocok dengan filter atau pencarian.'
-                            : 'Tidak ada Laporan yang menunggu Verifikasi Keuangan.' }}
+                            : 'Belum ada Laporan di antrean atau riwayat verifikasi.' }}
                     </li>
                 @endforelse
             </ul>

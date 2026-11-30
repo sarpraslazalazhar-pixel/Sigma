@@ -35,9 +35,10 @@ class AppServiceProvider extends ServiceProvider
         Gate::policy(KodeAnggaran::class, KodeAnggaranPolicy::class);
         Gate::policy(User::class, UserPolicy::class);
 
-        // 2. Super-admin bypass: Admin memiliki semua izin secara otomatis kecuali persetujuan berjenjang (delegasi ke policy)
-        Gate::before(function (User $user, string $ability): ?bool {
-            if (in_array($ability, ['approveKadiv', 'approveKeuangan', 'approve', 'assignBudget'], true)) {
+        // 2. Super-admin bypass, kecuali operasi yang dibatasi tahap dokumen.
+        Gate::before(function (User $user, string $ability, array $arguments): ?bool {
+            if (in_array($ability, ['approveKadiv', 'approveKeuangan', 'approve', 'assignBudget'], true)
+                || ($ability === 'update' && ($arguments[0] ?? null) instanceof Permohonan)) {
                 return null;
             }
 

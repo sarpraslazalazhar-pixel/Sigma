@@ -610,10 +610,11 @@
                             {{-- Asnaf (Jika Sumber Dana Zakat) --}}
                             @if ($needsAsnaf)
                                 <div class="sm:col-span-3">
-                                    <label class="block text-[11px] font-semibold text-slate-700 mb-1">
+                                    <label for="items_{{ $index }}_asnaf" class="block text-[11px] font-semibold text-slate-700 mb-1">
                                         Asnaf Zakat *
                                     </label>
                                     <select
+                                        id="items_{{ $index }}_asnaf"
                                         wire:model="items.{{ $index }}.asnaf_id"
                                         class="w-full min-h-[44px] rounded-xl border border-slate-300 text-xs text-slate-800 px-3 py-2 bg-white focus:border-[#1E60D5] focus:outline-hidden @error('items.' . $index . '.asnaf_id') border-red-500 @enderror"
                                     >

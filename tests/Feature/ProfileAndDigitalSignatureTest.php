@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Livewire\Auth\Login;
 use App\Livewire\Dashboard;
 use App\Livewire\Permohonan\PermohonanDetail;
 use App\Livewire\Profile\ProfileIndex;
@@ -94,7 +95,6 @@ class ProfileAndDigitalSignatureTest extends TestCase
         Livewire::actingAs($user)
             ->test(ProfileIndex::class)
             ->set('signatureUpload', UploadedFile::fake()->image("sig-{$user->id}.png", 354, 236))
-            ->call('saveSignature')
             ->assertHasNoErrors();
 
         $user->refresh();
@@ -146,13 +146,31 @@ class ProfileAndDigitalSignatureTest extends TestCase
         Livewire::actingAs($this->supervisorUser)
             ->test(ProfileIndex::class)
             ->set('signatureUpload', UploadedFile::fake()->image('valid-sig.png', 354, 236))
-            ->assertHasNoErrors('signatureUpload')
-            ->call('saveSignature')
+            ->assertSet('signatureUpload', null)
             ->assertHasNoErrors();
 
         $this->supervisorUser->refresh();
         $this->assertTrue($this->supervisorUser->hasDigitalSignature());
         Storage::disk('local')->assertExists($this->supervisorUser->signature_path);
+        $savedPath = $this->supervisorUser->signature_path;
+
+        Livewire::actingAs($this->supervisorUser)
+            ->test(ProfileIndex::class)
+            ->set('signatureUpload', UploadedFile::fake()->image('invalid-replacement.png', 355, 236))
+            ->assertHasErrors('signatureUpload');
+
+        $this->assertSame($savedPath, $this->supervisorUser->fresh()->signature_path);
+        Storage::disk('local')->assertExists($savedPath);
+
+        Livewire::actingAs($this->supervisorUser)
+            ->test(ProfileIndex::class)
+            ->set('signatureUpload', UploadedFile::fake()->image('valid-replacement.png', 354, 236))
+            ->assertHasNoErrors();
+
+        $replacementPath = $this->supervisorUser->fresh()->signature_path;
+        $this->assertNotSame($savedPath, $replacementPath);
+        Storage::disk('local')->assertExists($replacementPath);
+        Storage::disk('local')->assertMissing($savedPath);
 
         // 5. Edit password memverifikasi sandi lama & menyimpan sandi baru
         Livewire::actingAs($this->supervisorUser)
@@ -172,6 +190,51 @@ class ProfileAndDigitalSignatureTest extends TestCase
             ->assertHasNoErrors();
 
         $this->assertTrue(Hash::check('rahasiaBaru123', $this->supervisorUser->fresh()->password));
+    }
+
+    public function test_user_can_change_only_their_own_email_with_the_current_password(): void
+    {
+        $originalEmail = $this->supervisorUser->email;
+        $newEmail = 'alamat-baru@example.test';
+
+        Livewire::actingAs($this->supervisorUser)
+            ->test(ProfileIndex::class)
+            ->assertSet('email', $originalEmail)
+            ->set('email', $newEmail)
+            ->set('emailPassword', 'kata-sandi-salah')
+            ->call('updateEmail')
+            ->assertHasErrors('emailPassword')
+            ->assertSet('emailPassword', '');
+
+        Livewire::actingAs($this->supervisorUser)
+            ->test(ProfileIndex::class)
+            ->set('email', $this->staffTu->email)
+            ->set('emailPassword', 'password')
+            ->call('updateEmail')
+            ->assertHasErrors(['email' => 'unique']);
+
+        $this->assertSame($originalEmail, $this->supervisorUser->fresh()->email);
+
+        Livewire::actingAs($this->supervisorUser)
+            ->test(ProfileIndex::class)
+            ->set('email', $newEmail)
+            ->set('emailPassword', 'password')
+            ->call('updateEmail')
+            ->assertHasNoErrors()
+            ->assertSet('emailPassword', '');
+
+        $this->assertSame($newEmail, $this->supervisorUser->fresh()->email);
+        $this->assertSame($this->staffTu->email, $this->staffTu->fresh()->email);
+
+        auth()->logout();
+
+        Livewire::test(Login::class)
+            ->set('login_id', $newEmail)
+            ->set('password', 'password')
+            ->call('login')
+            ->assertHasNoErrors();
+
+        $this->assertAuthenticatedAs($this->supervisorUser);
     }
 
     public function test_tu_proxy_approvals_advance_workflow_notify_and_confirm_signature_on_pdfs(): void
@@ -516,7 +579,6 @@ class ProfileAndDigitalSignatureTest extends TestCase
 
         Livewire::actingAs($this->financeUser)
             ->test(PermohonanDetail::class, ['id' => $kadivApproved->id])
-            ->assertSee('Peringatan: Harap Baca Dengan Teliti Sebelum Menyetujui')
-            ->assertSee('Ya, Setujui Sekarang');
+            ->assertSee('Peringatan: Harap Baca Dengan Teliti Sebelum Menyetujui');
     }
 }

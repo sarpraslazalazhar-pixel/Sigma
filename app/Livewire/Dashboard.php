@@ -156,12 +156,10 @@ class Dashboard extends Component
 
         $chartTerikat = [];
         $chartRealisasi = [];
-        $chartBudget = [];
 
         for ($m = 1; $m <= $this->bulanSd; $m++) {
             $chartTerikat[] = $terikatMonthly[$m] ?? 0;
             $chartRealisasi[] = $realisasiMonthly[$m] ?? 0;
-            $chartBudget[] = $kpiBudget ?? 0;
         }
 
         // 3. Budget Health Summary
@@ -204,7 +202,6 @@ class Dashboard extends Component
             labels: $chartLabels,
             terikat: $chartTerikat,
             realisasi: $chartRealisasi,
-            budget: $chartBudget,
         );
 
         $authUser = Auth::user();
@@ -223,7 +220,6 @@ class Dashboard extends Component
             'kpiSisa' => $kpiSisa,
             'kpiSerapan' => $kpiSerapan,
             'chartLabels' => $chartLabels,
-            'chartBudget' => $chartBudget,
             'chartTerikat' => $chartTerikat,
             'chartRealisasi' => $chartRealisasi,
             'healthSummary' => $healthSummary,

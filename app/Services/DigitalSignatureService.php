@@ -473,7 +473,10 @@ class DigitalSignatureService
         $filename = $user->id.'-'.bin2hex(random_bytes(8)).'.'.$extension;
         $relativePath = "profile/{$folder}/{$filename}";
 
-        Storage::disk('local')->put($relativePath, file_get_contents($tempPath));
+        $contents = file_get_contents($tempPath);
+        if ($contents === false || ! Storage::disk('local')->put($relativePath, $contents)) {
+            throw new RuntimeException('Gagal menyimpan gambar profil.');
+        }
 
         if (! empty($oldPath) && $oldPath !== $relativePath) {
             Storage::disk('local')->delete($oldPath);

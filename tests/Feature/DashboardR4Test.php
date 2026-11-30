@@ -161,7 +161,8 @@ class DashboardR4Test extends TestCase
             ->assertSee('50.000.000') // Budget disahkan
             ->assertSee('10.000.000') // Realisasi
             ->assertSee('20%') // Serapan 10jt / 50jt = 20%
-            ->assertSee('40.000.000'); // Sisa tersedia: 50jt - 10jt = 40jt
+            ->assertSee('40.000.000') // Sisa tersedia: 50jt - 10jt = 40jt
+            ->assertSeeInOrder(['Lihat data bulanan', 'Bulan', 'Dana Terikat', 'Realisasi', 'Rp 10.000.000']);
     }
 
     public function test_dashboard_filter_by_unit_hides_budget_cards(): void

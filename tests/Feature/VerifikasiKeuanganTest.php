@@ -140,13 +140,19 @@ class VerifikasiKeuanganTest extends TestCase
 
     public function test_verifikasi_page_renders_for_keuangan_tu_and_admin_only(): void
     {
+        $this->permohonan->replicate()->fill([
+            'no_pengajuan' => 'PMH-TU-DEFAULT',
+            'status' => 'menunggu_tu',
+        ])->save();
+
         // Tab default (Permohonan) & tab Laporan (?tab=laporan) tampil untuk Keuangan, TU, dan Admin
         $this->actingAs($this->managerKeuanganUser)
             ->get(route('keuangan.verifikasi'))
             ->assertOk()
             ->assertSee('Verifikasi Keuangan')
             ->assertSee('Verifikasi Permohonan Dana')
-            ->assertSee('Verifikasi Laporan (UMP)');
+            ->assertSee('Verifikasi Laporan (UMP)')
+            ->assertSee('PMH-TU-DEFAULT');
 
         $this->actingAs($this->managerKeuanganUser)
             ->get(route('keuangan.verifikasi', ['tab' => 'laporan']))
@@ -240,6 +246,8 @@ class VerifikasiKeuanganTest extends TestCase
         Livewire::actingAs($this->managerKeuanganUser)
             ->test(VerifikasiKeuanganIndex::class)
             ->set('activeTab', 'laporan')
+            ->assertSee('PPD-VER-001')
+            ->call('setFilterStatus', 'belum')
             ->assertDontSee('PPD-VER-001')
             ->set('filterStatus', 'terverifikasi')
             ->assertSee('PPD-VER-001');
@@ -610,7 +618,7 @@ class VerifikasiKeuanganTest extends TestCase
         $this->assertGreaterThan($posPencairan, $posLaporan);
     }
 
-    public function test_permohonan_tab_in_verifikasi_keuangan_supports_batalkan_setujui_and_setujui_dan_proses(): void
+    public function test_permohonan_tab_only_moves_final_approvals_to_ready_for_payout(): void
     {
         $unit = Unit::where('kode', 'UNT-SEK-KLM')->firstOrFail();
         $node = KodeAnggaran::firstOrFail();
@@ -635,26 +643,6 @@ class VerifikasiKeuanganTest extends TestCase
             'jumlah_diminta' => 4000000,
         ]);
 
-        $pmhProses = Permohonan::create([
-            'no_pengajuan' => 'VK-PMH-002',
-            'unit_id' => $unit->id,
-            'user_id' => $this->kadivUnitUser->id,
-            'pengusul_id' => $this->kadivUnitUser->id,
-            'kode_anggaran_id' => $node->id,
-            'program' => 'Program VK',
-            'nama_kegiatan' => 'Permohonan Uji Proses Tab VK',
-            'tgl_mulai' => now()->toDateString(),
-            'sumber_dana_id' => $sumberDana->id,
-            'status' => 'diketahui_kadiv',
-            'total_diminta' => 6000000,
-        ]);
-        $itemProses = PermohonanItem::create([
-            'permohonan_id' => $pmhProses->id,
-            'uraian' => 'Item VK 2',
-            'jumlah_diminta' => 6000000,
-        ]);
-
-        // 1. Setujui dari tab Permohonan Verifikasi Keuangan
         Livewire::actingAs($this->managerKeuanganUser)
             ->test(VerifikasiKeuanganIndex::class)
             ->assertSet('activeTab', 'permohonan')
@@ -664,28 +652,33 @@ class VerifikasiKeuanganTest extends TestCase
             ->assertSee('Setujui')
             ->assertSee('Setujui & Proses')
             ->set("permohonanApprovedAmounts.{$itemSetuju->id}", 3200000)
+            ->set('permohonanNotes', 'Menunggu jadwal transfer.')
             ->call('setujuiPermohonan', $pmhSetuju->id)
-            ->assertHasNoErrors();
-
-        $this->assertEquals('disetujui_keuangan', $pmhSetuju->fresh()->status);
-        $this->assertEquals(3200000, $pmhSetuju->fresh()->total_disetujui);
-
-        // 2. Setujui & Proses langsung mengarahkan ke Detail Permohonan dengan parameter ?cairkan=1
-        Livewire::actingAs($this->managerKeuanganUser)
-            ->test(VerifikasiKeuanganIndex::class)
-            ->call('pilihPermohonan', $pmhProses->id)
-            ->set("permohonanApprovedAmounts.{$itemProses->id}", 5800000)
-            ->call('setujuiDanProsesPermohonan', $pmhProses->id)
             ->assertHasNoErrors()
-            ->assertRedirect(route('permohonan.detail', ['id' => $pmhProses->id, 'cairkan' => 1]));
+            ->assertSee('Disetujui Sementara (Belum Siap Cair)')
+            ->assertSee('Rp 3.200.000')
+            ->call('setPermohonanFilter', 'siap_cair')
+            ->assertDontSee('VK-PMH-001')
+            ->call('setPermohonanFilter', 'menunggu_keuangan')
+            ->call('pilihPermohonan', $pmhSetuju->id)
+            ->assertSee('Tolak Pengajuan')
+            ->assertSet("permohonanApprovedAmounts.{$itemSetuju->id}", 3200000)
+            ->assertSet('permohonanNotes', 'Menunggu jadwal transfer.')
+            ->call('setujuiDanProsesPermohonan', $pmhSetuju->id)
+            ->assertHasNoErrors()
+            ->assertRedirect(route('permohonan.detail', ['id' => $pmhSetuju->id, 'cairkan' => 1]));
 
-        $this->assertEquals('disetujui_keuangan', $pmhProses->fresh()->status);
-        $this->assertEquals(5800000, $pmhProses->fresh()->total_disetujui);
+        $this->assertDatabaseHas('permohonan', [
+            'id' => $pmhSetuju->id,
+            'status' => 'disetujui_keuangan',
+            'total_disetujui' => 3200000,
+            'persetujuan_sementara' => null,
+        ]);
+        $this->assertDatabaseMissing('pencairan', ['permohonan_id' => $pmhSetuju->id]);
 
-        // 3. Halaman Detail Permohonan dengan ?cairkan=1 otomatis membuka modal PPD
         Livewire::actingAs($this->managerKeuanganUser)
             ->withQueryParams(['cairkan' => '1'])
-            ->test(PermohonanDetail::class, ['id' => $pmhProses->id])
+            ->test(PermohonanDetail::class, ['id' => $pmhSetuju->id])
             ->assertSet('showCairkanModal', true);
     }
 }

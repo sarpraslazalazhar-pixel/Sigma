@@ -378,7 +378,7 @@ class User extends Authenticatable
         return route('profile.media', [
             'user' => $this->id,
             'type' => 'signature',
-            'v' => $this->updated_at?->timestamp ?? 0,
+            'v' => hash('sha256', $this->signature_path),
         ]);
     }
 

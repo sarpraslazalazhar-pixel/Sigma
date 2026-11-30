@@ -42,6 +42,7 @@ class Permohonan extends Model
             'tgl_selesai' => 'date',
             'total_diminta' => 'integer',
             'total_disetujui' => 'integer',
+            'persetujuan_sementara' => 'array',
             'butuh_direksi' => 'boolean',
             'verifikasi_keuangan_at' => 'datetime',
             'submitted_at' => 'datetime',

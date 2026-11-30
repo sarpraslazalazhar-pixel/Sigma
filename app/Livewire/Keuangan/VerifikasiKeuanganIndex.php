@@ -26,7 +26,7 @@ class VerifikasiKeuanganIndex extends Component
     public string $search = '';
 
     // Tab 1: Verifikasi Permohonan Dana
-    public string $permohonanFilter = 'menunggu_keuangan';
+    public string $permohonanFilter = 'semua';
 
     public ?int $selectedPermohonanId = null;
 
@@ -39,7 +39,7 @@ class VerifikasiKeuanganIndex extends Component
     public string $permohonanCancelNotes = '';
 
     // Tab 2: Verifikasi Laporan (UMP)
-    public string $filterStatus = 'belum';
+    public string $filterStatus = 'semua';
 
     public ?int $dokumenDipilih = null;
 
@@ -73,7 +73,7 @@ class VerifikasiKeuanganIndex extends Component
     {
         Gate::authorize('verifikasi-keuangan');
         $allowed = ['menunggu_keuangan', 'menunggu_tu', 'siap_cair', 'semua'];
-        $this->permohonanFilter = in_array($filter, $allowed, true) ? $filter : 'menunggu_keuangan';
+        $this->permohonanFilter = in_array($filter, $allowed, true) ? $filter : 'semua';
         $this->tutupPermohonan();
     }
 
@@ -85,13 +85,15 @@ class VerifikasiKeuanganIndex extends Component
         abort_unless((new PermohonanWorkflow)->canUserApprove(Auth::user(), $pmh), 403);
 
         $this->resetValidation(['permohonanApprovedAmounts', 'permohonanApprovedAmounts.*', 'permohonanNotes', 'permohonanCancelNotes']);
-        $this->permohonanNotes = '';
+        $this->permohonanNotes = $pmh->persetujuan_sementara['catatan'] ?? '';
         $this->confirmingCancelPermohonan = false;
         $this->permohonanCancelNotes = '';
         $this->permohonanApprovedAmounts = [];
 
         foreach ($pmh->items as $item) {
-            $this->permohonanApprovedAmounts[$item->id] = $item->jumlah_disetujui ?? $item->jumlah_diminta;
+            $this->permohonanApprovedAmounts[$item->id] = $item->jumlah_disetujui
+                ?? $pmh->persetujuan_sementara['items'][$item->id]
+                ?? $item->jumlah_diminta;
         }
 
         $this->selectedPermohonanId = $id;
@@ -181,7 +183,7 @@ class VerifikasiKeuanganIndex extends Component
         $workflow = new PermohonanWorkflow;
         $user = Auth::user();
 
-        abort_unless($workflow->canUserApprove($user, $pmh), 403);
+        abort_unless($pmh->status === 'diketahui_kadiv' && $workflow->canUserApprove($user, $pmh), 403);
 
         foreach ($this->permohonanApprovedAmounts as $itemId => $val) {
             if (is_string($val)) {
@@ -224,8 +226,8 @@ class VerifikasiKeuanganIndex extends Component
         try {
             $workflow->approve($pmh, $user, [
                 'items' => $this->permohonanApprovedAmounts,
-                'catatan' => trim($this->permohonanNotes) !== '' ? trim($this->permohonanNotes) : 'Disetujui oleh Keuangan',
-            ]);
+                'catatan' => trim($this->permohonanNotes) ?: ($andProcess ? 'Disetujui oleh Keuangan' : null),
+            ], finalizeFinance: $andProcess);
         } catch (RuntimeException $e) {
             $this->addError('permohonanApprovedAmounts', $e->getMessage());
 
@@ -235,14 +237,14 @@ class VerifikasiKeuanganIndex extends Component
         $this->tutupPermohonan();
 
         if ($andProcess) {
-            $msg = "Permohonan {$pmh->no_pengajuan} disetujui Keuangan. Silakan lengkapi penerbitan PPD.";
+            $msg = "Permohonan {$pmh->no_pengajuan} disetujui final. Lengkapi penerbitan PPD untuk mencatat pencairan.";
             session()->flash('success', $msg);
             $this->redirect(route('permohonan.detail', ['id' => $pmh->id, 'cairkan' => 1]), navigate: true);
 
             return;
         }
 
-        $msg = "Permohonan {$pmh->no_pengajuan} berhasil disetujui Keuangan (Dana Terikat).";
+        $msg = "Persetujuan sementara {$pmh->no_pengajuan} disimpan. Permohonan belum bisa dicairkan dan masih bisa ditolak.";
         session()->flash('success', $msg);
         $this->dispatch('notify', ['type' => 'success', 'message' => $msg]);
     }
@@ -251,7 +253,7 @@ class VerifikasiKeuanganIndex extends Component
     {
         Gate::authorize('verifikasi-keuangan');
         $allowed = ['belum', 'menunggu_persetujuan', 'perbaikan', 'terverifikasi', 'semua'];
-        $this->filterStatus = in_array($status, $allowed, true) ? $status : 'belum';
+        $this->filterStatus = in_array($status, $allowed, true) ? $status : 'semua';
         $this->tutupCatatan();
         $this->tutupPersetujuan();
     }
@@ -406,15 +408,18 @@ class VerifikasiKeuanganIndex extends Component
         match ($this->permohonanFilter) {
             'menunggu_tu' => $pmhQuery->where('status', 'menunggu_tu'),
             'siap_cair' => $pmhQuery->where('status', 'disetujui_keuangan'),
-            'semua' => $pmhQuery->whereIn('status', ['menunggu_tu', 'diketahui_kadiv', 'disetujui_keuangan']),
-            default => $pmhQuery->where('status', 'diketahui_kadiv'),
+            'menunggu_keuangan' => $pmhQuery->where('status', 'diketahui_kadiv'),
+            default => $pmhQuery->whereIn('status', ['menunggu_tu', 'diketahui_kadiv', 'disetujui_keuangan']),
         };
 
         $permohonanDocs = $pmhQuery->orderByDesc('updated_at')->orderByDesc('id')->get();
         $permohonanItems = $permohonanDocs->map(function (Permohonan $pmh) use ($pmhWorkflow, $user): array {
             $statusBadge = match ($pmh->status) {
                 'menunggu_tu' => ['label' => 'Menunggu Pos Anggaran TU', 'class' => 'bg-amber-50 text-amber-800 border-amber-200'],
-                'diketahui_kadiv' => ['label' => 'Menunggu Persetujuan Keuangan', 'class' => 'bg-purple-50 text-purple-700 border-purple-200'],
+                'diketahui_kadiv' => [
+                    'label' => $pmh->persetujuan_sementara !== null ? 'Disetujui Sementara (Belum Siap Cair)' : 'Menunggu Persetujuan Keuangan',
+                    'class' => 'bg-purple-50 text-purple-700 border-purple-200',
+                ],
                 'disetujui_keuangan' => ['label' => 'Disetujui Keuangan (Siap PPD)', 'class' => 'bg-emerald-50 text-emerald-700 border-emerald-200'],
                 default => ['label' => ucfirst(str_replace('_', ' ', $pmh->status)), 'class' => 'bg-slate-100 text-slate-700 border-slate-200'],
             };
@@ -430,6 +435,9 @@ class VerifikasiKeuanganIndex extends Component
                 'date' => $pmh->submitted_at ?? $pmh->created_at,
                 'totalDiminta' => (int) $pmh->total_diminta,
                 'totalDisetujui' => $pmh->total_disetujui,
+                'totalSementara' => $pmh->persetujuan_sementara !== null
+                    ? array_sum($pmh->persetujuan_sementara['items'])
+                    : null,
                 'items' => $pmh->items,
                 'status' => $pmh->status,
                 'statusBadge' => $statusBadge,
@@ -468,10 +476,10 @@ class VerifikasiKeuanganIndex extends Component
             'menunggu_persetujuan' => $verification->awaitingApproval(),
             'perbaikan' => $verification->returned(),
             'terverifikasi' => $verification->documents()->whereNotNull('verifikasi_keuangan_at'),
-            'semua' => $verification->documents()->where(fn ($group) => $verification->active($group)
+            'belum' => $verification->pending(),
+            default => $verification->documents()->where(fn ($group) => $verification->active($group)
                 ->orWhereNotNull('verifikasi_keuangan_at')
                 ->orWhere(fn ($ret) => $verification->returned($ret))),
-            default => $verification->pending(),
         };
 
         $documents = $query->with([

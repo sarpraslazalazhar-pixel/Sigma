@@ -55,13 +55,15 @@ Penanggung jawab atau TU yang mencatat dokumen dapat melampirkan bukti perbaikan
 ### A. Autentikasi & Antarmuka Material 3
 - Desain *Liquid Glass M3*: Kanvas responsif dengan frosted glass backdrop blur, floating card login, dan active indicator pill.
 - Autentikasi ganda via username atau email, proteksi rate limiting brute-force, dan penolakan instan akun nonaktif.
-- Sidebar M3 dengan *independent viewport lock* (navigasi mandiri tanpa menggeser konten utama).
+- Sidebar dapat diringkas menjadi ikon di desktop dan mengingat pilihan ukuran di peramban. Di perangkat kecil, navigasi tetap dibuka lewat tombol menu.
+- Di Profil, pengguna dapat mengganti email akun dengan kata sandi saat ini. Tanda tangan digital langsung disimpan setelah dipangkas; gambar berukuran 354 × 236 px tidak perlu dipangkas.
 
 ### B. Master Kode Anggaran & Plafon RAB Bertingkat
 - Struktur hierarki pohon dinamis hingga 4 level (Induk Golongan, Sub-Golongan, Pos Rincian, Pos Leaf).
 - Kalkulasi otomatis *bottom-up rollup* (anggaran efektif, dana terikat, realisasi, sisa tersedia, dan dana belum dialokasikan).
 - Dialog inspeksi pos satu per satu (*Detail Modal M3*) untuk audit metrik spesifik pos anggaran.
 - Filter multi-kriteria: pencarian teks instan, filter prefix kelompok (misal 2.4, 2.4.1), filter kedalaman level, filter pos leaf, dan filter kisaran nominal plafon.
+- Grafik dashboard membandingkan dana terikat dan realisasi per bulan. Plafon tahunan ditampilkan terpisah, dan nominal lengkap tersedia di tabel bulanan.
 
 ### C. Laporan Pengeluaran Bulanan (Matriks 12 Bulan)
 - Tabel matriks penyebaran anggaran Januari s.d Desember dengan akumulasi otomatis dari pos anak ke pos induk.
@@ -89,12 +91,15 @@ Penanggung jawab atau TU yang mencatat dokumen dapat melampirkan bukti perbaikan
 - Searchable Combobox interaktif bertenaga Alpine.js untuk pencarian cepat pos anggaran leaf.
 - Format titik ribuan otomatis pada input nominal rincian (`10.000.000`).
 - Kartu informasi anggaran real-time dengan deteksi *over budget* otomatis dan validasi wajib catatan justifikasi (BR-8).
-- Validasi wajib asnaf zakat untuk sumber dana Zakat (Amil / Program).
+- Semua pengaju wajib memilih asnaf per rincian saat sumber dana mewajibkan asnaf (Zakat).
+- Petugas TU dapat mengoreksi permohonan saat menunggu penetapan pos anggaran, tanpa mengganti pemohon atau memajukan tahap persetujuan.
 
 ### G. Alur Persetujuan Berjenjang & Mode Proxy Keuangan (FR-PRX)
 - Penunjukan atasan langsung yang fleksibel dengan rekomendasi otomatis Manager divisi terkait.
 - Alur persetujuan bertingkat: Koordinator -> Manager -> Kadiv / Dirops -> Keuangan.
 - Shortcut otomatis persetujuan: Pengajuan oleh Manager langsung dialihkan ke Kadiv / Dirops.
+- **Setujui** menyimpan nominal sementara tanpa menahan dana atau mengizinkan PPD; Keuangan masih dapat menolak permohonan.
+- **Setujui & Proses** memberi persetujuan final, mengikat dana, dan membuka penerbitan PPD. Bukti transfer tetap wajib.
 - Mode Input Atas Nama Keuangan (FR-PRX): Penyesuaian nominal disetujui per baris, pencatatan tanggal tanda tangan fisik, nama pejabat keuangan, dan unggah scan dokumen fisik bertanda tangan.
 
 ### H. Cetak Dokumen PDF Landscape Resmi

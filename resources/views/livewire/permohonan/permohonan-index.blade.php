@@ -105,7 +105,7 @@
     <div class="block lg:hidden space-y-3">
         @forelse ($permohonanList as $item)
             @php
-                $badge = $this->getStatusBadge($item->status);
+                $badge = $this->getStatusBadge($item->status, $item->persetujuan_sementara !== null);
             @endphp
             <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-2xs space-y-3">
                 <div class="flex items-start justify-between gap-2">
@@ -179,7 +179,7 @@
             <tbody class="divide-y divide-slate-100">
                 @forelse ($permohonanList as $item)
                     @php
-                        $badge = $this->getStatusBadge($item->status);
+                        $badge = $this->getStatusBadge($item->status, $item->persetujuan_sementara !== null);
                     @endphp
                     <tr class="group hover:bg-slate-50/80 transition-colors">
                         <td class="py-3.5 px-3 whitespace-nowrap font-mono font-bold text-slate-900">

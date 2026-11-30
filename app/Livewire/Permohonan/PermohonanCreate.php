@@ -78,7 +78,6 @@ class PermohonanCreate extends Component
         $this->tgl_mulai = now()->toDateString();
 
         $defaultSumberDana = null;
-        $defaultAsnafId = null;
         if ($this->unit_id) {
             $unit = Unit::with('parent')->find($this->unit_id);
             $isHumas = $unit && (
@@ -92,7 +91,6 @@ class PermohonanCreate extends Component
             } else {
                 $zakat = SumberDana::where('nama', 'like', '%Zakat%')->first();
                 $defaultSumberDana = $unit?->sumber_dana_default_id ?? $zakat?->id;
-                $defaultAsnafId = Asnaf::where('nama', 'Amil')->value('id');
             }
         }
 
@@ -109,7 +107,7 @@ class PermohonanCreate extends Component
         $this->items = [
             [
                 'uraian' => '',
-                'asnaf_id' => $defaultAsnafId,
+                'asnaf_id' => null,
                 'program_utama_id' => null,
                 'jumlah_diminta' => '',
             ],
@@ -118,7 +116,7 @@ class PermohonanCreate extends Component
 
     public function updatedUnitId(?int $value): void
     {
-        if (! $value) {
+        if (! $this->isTu || ! $value) {
             return;
         }
 
@@ -305,7 +303,7 @@ class PermohonanCreate extends Component
     public function addItem(): void
     {
         $sumberDana = $this->sumber_dana_id ? SumberDana::find($this->sumber_dana_id) : null;
-        $defaultAsnaf = ($sumberDana && $sumberDana->butuh_asnaf)
+        $defaultAsnaf = ($this->isTu && $sumberDana?->butuh_asnaf)
             ? Asnaf::where('nama', 'Amil')->value('id')
             : null;
 
@@ -408,15 +406,17 @@ class PermohonanCreate extends Component
                 $this->program = $kode->nama;
             }
         }
+        $needsAsnaf = (bool) SumberDana::find($this->sumber_dana_id)?->butuh_asnaf;
         foreach ($this->items as $idx => $item) {
             if (isset($item['jumlah_diminta']) && is_string($item['jumlah_diminta'])) {
                 $clean = preg_replace('/\D/', '', $item['jumlah_diminta']);
                 $this->items[$idx]['jumlah_diminta'] = $clean !== '' ? (int) $clean : null;
             }
+            if (! $needsAsnaf) {
+                $this->items[$idx]['asnaf_id'] = null;
+            }
         }
 
-        $sumberDana = SumberDana::find($this->sumber_dana_id);
-        $needsAsnaf = $sumberDana && $sumberDana->butuh_asnaf;
         $maxKb = max(100, (int) (Setting::get('lampiran.max_kb', 5120) ?: 5120));
         $maxMbLabel = $this->formatMaxKbLabel($maxKb);
 

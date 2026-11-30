@@ -204,9 +204,7 @@
                         class="w-full max-w-[300px] aspect-[3/2] rounded-2xl border-2 border-dashed border-slate-300 flex items-center justify-center overflow-hidden p-2.5"
                         style="background-image: linear-gradient(45deg, #f8fafc 25%, transparent 25%), linear-gradient(-45deg, #f8fafc 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #f8fafc 75%), linear-gradient(-45deg, transparent 75%, #f8fafc 75%); background-size: 16px 16px; background-position: 0 0, 0 8px, 8px -8px, -8px 0; background-color: #ffffff;"
                     >
-                        @if ($signatureUpload)
-                            <img src="{{ $signatureUpload->temporaryUrl() }}" alt="Pratinjau tanda tangan baru" class="w-full h-full object-contain">
-                        @elseif ($user->signatureUrl())
+                        @if ($user->signatureUrl())
                             <img src="{{ $user->signatureUrl() }}" alt="Tanda tangan digital {{ $user->name }}" class="w-full h-full object-contain">
                         @else
                             <div class="text-center px-3 space-y-1.5">
@@ -218,7 +216,7 @@
                         @endif
                     </div>
                     <p class="text-[11px] text-slate-500 mt-2 text-center leading-relaxed">
-                        Gunakan gambar tanda tangan berukuran <strong>354 &times; 236 px</strong> (latar putih atau PNG transparan). Jika ukuran gambar bukan 354 &times; 236 px, sistem akan meminta Anda memangkasnya otomatis saat diunggah.
+                        Gambar <strong>354 &times; 236 px</strong> langsung disimpan. Untuk ukuran lain, sesuaikan gambar lalu pilih <strong>Pangkas &amp; Simpan</strong>.
                     </p>
                 </div>
 
@@ -232,46 +230,31 @@
                         type="file"
                         accept="image/png,image/jpeg,image/webp"
                         @change="handleFileSelect($event, 'signatureUpload', 'Tanda Tangan Digital')"
+                        :disabled="isApplying || cropModalOpen"
                         class="block w-full text-xs text-slate-600 file:mr-3 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-xs file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100 cursor-pointer"
                     />
-                    <div wire:loading wire:target="signatureUpload" class="text-[11px] text-blue-600 font-medium">
-                        Memproses pratinjau tanda tangan...
-                    </div>
-                    @if ($signatureUpload && ! $errors->has('signatureUpload'))
-                        <p class="text-[11px] text-emerald-700 font-medium">
-                            Ukuran 354 &times; 236 px siap disimpan! Klik Simpan Tanda Tangan di bawah.
-                        </p>
-                    @endif
+                    <p x-cloak x-show="isApplying && !cropModalOpen" role="status" class="text-[11px] text-blue-600 font-medium">
+                        Menyimpan tanda tangan...
+                    </p>
                     @error('signatureUpload')
-                        <p class="text-xs text-red-600">{{ $message }}</p>
+                        <p role="alert" class="text-xs text-red-600">{{ $message }}</p>
                     @enderror
                 </div>
             </div>
 
-            <div class="pt-3 border-t border-slate-100 flex items-center justify-between gap-2">
-                @if ($user->signature_path)
+            @if ($user->signature_path)
+                <div class="pt-3 border-t border-slate-100">
                     <button
                         type="button"
                         wire:click="deleteSignature"
                         wire:confirm="Hapus tanda tangan digital Anda?"
+                        :disabled="isApplying || cropModalOpen"
                         class="min-h-[40px] px-3.5 py-2 rounded-full border border-red-200 text-xs font-semibold text-red-700 hover:bg-red-50 transition-colors cursor-pointer"
                     >
                         Hapus TTD
                     </button>
-                @else
-                    <span></span>
-                @endif
-
-                <button
-                    type="button"
-                    wire:click="saveSignature"
-                    wire:loading.attr="disabled"
-                    @disabled(! $signatureUpload)
-                    class="min-h-[40px] px-5 py-2 rounded-full bg-[#1E60D5] hover:bg-[#0F2F57] text-white text-xs font-semibold transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
-                >
-                    Simpan Tanda Tangan
-                </button>
-            </div>
+                </div>
+            @endif
         </div>
 
         {{-- KOLOM 3: Ubah Kata Sandi --}}
@@ -342,6 +325,51 @@
             </div>
         </form>
     </div>
+
+    <form wire:submit="updateEmail" class="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-2xs space-y-4">
+        <div class="pb-3 border-b border-slate-100">
+            <h2 class="text-xs font-bold text-slate-700 uppercase tracking-wider">Email Akun</h2>
+            <p class="text-xs text-slate-500 mt-0.5">Email ini bisa digunakan untuk masuk ke akun Anda.</p>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 max-w-xl">
+            <div class="space-y-1">
+                <label for="profile-email" class="block text-xs font-semibold text-slate-700">Alamat email</label>
+                <input
+                    id="profile-email"
+                    type="email"
+                    wire:model="email"
+                    autocomplete="email"
+                    required
+                    @error('email') aria-invalid="true" aria-describedby="profile-email-error" @enderror
+                    class="w-full min-h-[44px] rounded-xl border border-slate-300 text-xs px-3 py-2 text-slate-800 focus:border-[#1E60D5] focus:outline-hidden"
+                />
+                @error('email')
+                    <p id="profile-email-error" role="alert" class="text-xs text-red-600">{{ $message }}</p>
+                @enderror
+            </div>
+            <div class="space-y-1">
+                <label for="profile-email-password" class="block text-xs font-semibold text-slate-700">Kata sandi saat ini</label>
+                <input
+                    id="profile-email-password"
+                    type="password"
+                    wire:model="emailPassword"
+                    autocomplete="current-password"
+                    required
+                    @error('emailPassword') aria-invalid="true" aria-describedby="profile-email-password-error" @enderror
+                    class="w-full min-h-[44px] rounded-xl border border-slate-300 text-xs px-3 py-2 text-slate-800 focus:border-[#1E60D5] focus:outline-hidden"
+                />
+                @error('emailPassword')
+                    <p id="profile-email-password-error" role="alert" class="text-xs text-red-600">{{ $message }}</p>
+                @enderror
+            </div>
+        </div>
+
+        <button type="submit" wire:loading.attr="disabled" wire:target="updateEmail"
+            class="min-h-[40px] px-5 py-2 rounded-full bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50">
+            Simpan Email
+        </button>
+    </form>
 
     {{-- Kartu Pengaturan Notifikasi Browser & Pengingat Background --}}
     <div
@@ -475,6 +503,7 @@
     {{-- Modal Pangkas Gambar Otomatis (1:1 untuk Foto Profil, 354 x 236 px untuk Tanda Tangan) --}}
     <div
         x-show="cropModalOpen"
+        @keydown.escape="cancelCrop()"
         x-cloak
         class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4"
         role="dialog"
@@ -490,6 +519,7 @@
                 <button
                     type="button"
                     @click="cancelCrop()"
+                    :disabled="isApplying"
                     class="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100"
                     aria-label="Tutup modal pangkas"
                 >
@@ -545,6 +575,7 @@
                     <button
                         type="button"
                         @click="cancelCrop()"
+                        :disabled="isApplying"
                         class="min-h-[40px] px-4 py-2 rounded-full border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
                     >
                         Batal
@@ -556,10 +587,11 @@
                         class="min-h-[40px] px-5 py-2 rounded-full bg-[#1E60D5] hover:bg-[#0F2F57] text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer disabled:opacity-50"
                     >
                         <span x-show="!isApplying" x-text="cropApplyLabel"></span>
-                        <span x-show="isApplying">Mengunggah...</span>
+                        <span x-show="isApplying" x-text="targetField === 'signatureUpload' ? 'Menyimpan...' : 'Mengunggah...'"></span>
                     </button>
                 </div>
             </div>
+            <p x-show="cropError" x-text="cropError" role="alert" class="text-xs text-red-600"></p>
         </div>
     </div>
 
@@ -592,6 +624,7 @@
                 startOffsetX: 0,
                 startOffsetY: 0,
                 isApplying: false,
+                cropError: '',
 
                 handleFileSelect(event, fieldName, label) {
                     const input = event.target;
@@ -618,6 +651,11 @@
                                 : (image.naturalWidth === image.naturalHeight && image.naturalWidth > 0);
 
                             if (isValidDirect) {
+                                if (isSig) {
+                                    this.uploadSignature(file, input);
+                                    return;
+                                }
+
                                 wire.upload(fieldName, file, () => {}, () => {
                                     window.dispatchEvent(new CustomEvent('notify', {
                                         detail: { type: 'error', message: `Gagal mengunggah ${label}.` }
@@ -640,7 +678,7 @@
                                 this.exportH = 236;
                                 this.cropTitle = 'Pangkas Tanda Tangan ke 354 × 236 px';
                                 this.cropNotice = `Ukuran asli ${this.naturalW} × ${this.naturalH} px (bukan 354 × 236 px). Sesuaikan area pangkas 354 × 236 px terlebih dahulu.`;
-                                this.cropApplyLabel = 'Pangkas & Gunakan (354 × 236 px)';
+                                this.cropApplyLabel = 'Pangkas & Simpan';
                             } else {
                                 this.canvasW = 300;
                                 this.canvasH = 300;
@@ -651,6 +689,7 @@
                                 this.cropApplyLabel = 'Pangkas & Gunakan (1:1)';
                             }
 
+                            this.cropError = '';
                             this.cropModalOpen = true;
 
                             this.$nextTick(() => {
@@ -664,6 +703,36 @@
                         image.src = e.target.result;
                     };
                     reader.readAsDataURL(file);
+                },
+
+                uploadSignature(file, input) {
+                    this.isApplying = true;
+                    const fail = () => {
+                        this.isApplying = false;
+                        const message = 'Tanda tangan gagal disimpan. Silakan coba lagi.';
+                        if (this.cropModalOpen) {
+                            this.cropError = message;
+                        } else {
+                            input.value = '';
+                            window.dispatchEvent(new CustomEvent('notify', {
+                                detail: { type: 'error', message }
+                            }));
+                        }
+                    };
+
+                    wire.upload('signatureUpload', file, () => {
+                        if (wire.signatureUpload !== null) {
+                            fail();
+                            return;
+                        }
+
+                        this.isApplying = false;
+                        if (this.cropModalOpen) {
+                            this.cancelCrop();
+                        } else {
+                            input.value = '';
+                        }
+                    }, fail);
                 },
 
                 resetView() {
@@ -767,6 +836,7 @@
                     }
 
                     this.isApplying = true;
+                    this.cropError = '';
                     const canvas = this.$refs.cropCanvas;
                     const ratioX = this.exportW / canvas.width;
                     const ratioY = this.exportH / canvas.height;
@@ -792,15 +862,17 @@
                     exportCanvas.toBlob((blob) => {
                         if (!blob) {
                             this.isApplying = false;
+                            this.cropError = 'Gagal membuat hasil pangkasan. Silakan coba lagi.';
                             return;
                         }
                         const filename = this.targetField === 'signatureUpload'
                             ? 'tanda-tangan-354x236.png'
                             : 'foto-profil-1x1.png';
                         const croppedFile = new File([blob], filename, { type: 'image/png' });
-                        const infoMessage = this.targetField === 'signatureUpload'
-                            ? 'Tanda tangan telah dipangkas ke 354 x 236 px. Klik Simpan Tanda Tangan untuk menyimpan permanen.'
-                            : 'Foto telah dipangkas ke rasio 1:1. Klik Simpan Foto untuk menyimpan permanen.';
+                        if (this.targetField === 'signatureUpload') {
+                            this.uploadSignature(croppedFile, this.targetInputEl);
+                            return;
+                        }
 
                         wire.upload(
                             this.targetField,
@@ -809,7 +881,7 @@
                                 this.isApplying = false;
                                 this.cropModalOpen = false;
                                 window.dispatchEvent(new CustomEvent('notify', {
-                                    detail: { type: 'info', message: infoMessage }
+                                    detail: { type: 'info', message: 'Foto telah dipangkas ke rasio 1:1. Klik Simpan Foto untuk menyimpan permanen.' }
                                 }));
                             },
                             () => {
@@ -823,6 +895,10 @@
                 },
 
                 cancelCrop() {
+                    if (this.isApplying) {
+                        return;
+                    }
+                    this.cropError = '';
                     this.cropModalOpen = false;
                     this.dragging = false;
                     if (this.targetInputEl) {

@@ -171,9 +171,9 @@
     </div>
 
     {{-- KPI Cards (5 metrics) --}}
-    <div class="grid grid-cols-2 lg:grid-cols-5 gap-3.5 sm:gap-4">
+    <div class="grid grid-cols-1 min-[480px]:grid-cols-2 xl:grid-cols-5 gap-3.5 sm:gap-4">
         {{-- Card 1: Total Budget Disahkan --}}
-        <div class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-xs flex flex-col justify-between">
+        <div class="@container bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-xs flex flex-col justify-between">
             <div>
                 <div class="flex items-center justify-between text-slate-500 mb-2">
                     <span class="text-[11px] font-bold uppercase tracking-wider text-slate-600">Plafon RAB</span>
@@ -186,8 +186,9 @@
                 @if (is_null($kpiBudget))
                     <p class="text-sm font-semibold text-slate-400 mt-2">N/A (filter divisi)</p>
                 @else
-                    <p class="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 tabular-nums">
-                        Rp {{ number_format($kpiBudget, 0, ',', '.') }}
+                    <p class="flex items-baseline gap-1.5 text-[clamp(0.8125rem,9.5cqi,1.25rem)] font-bold leading-tight tracking-tight text-slate-900 tabular-nums">
+                        <span class="text-xs font-semibold tracking-normal text-slate-600">Rp</span>
+                        <span class="min-w-0 wrap-anywhere">{{ number_format($kpiBudget, 0, ',', '.') }}</span>
                     </p>
                 @endif
             </div>
@@ -195,7 +196,7 @@
         </div>
 
         {{-- Card 2: Dana Terikat --}}
-        <div class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-xs flex flex-col justify-between">
+        <div class="@container bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-xs flex flex-col justify-between">
             <div>
                 <div class="flex items-center justify-between text-slate-500 mb-2">
                     <span class="text-[11px] font-bold uppercase tracking-wider text-amber-700">Pencairan Dana</span>
@@ -205,15 +206,16 @@
                         </svg>
                     </span>
                 </div>
-                <p class="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 tabular-nums">
-                    Rp {{ number_format($kpiTerikat, 0, ',', '.') }}
+                <p class="flex items-baseline gap-1.5 text-[clamp(0.8125rem,9.5cqi,1.25rem)] font-bold leading-tight tracking-tight text-slate-900 tabular-nums">
+                    <span class="text-xs font-semibold tracking-normal text-slate-600">Rp</span>
+                    <span class="min-w-0 wrap-anywhere">{{ number_format($kpiTerikat, 0, ',', '.') }}</span>
                 </p>
             </div>
             <p class="text-[10px] text-slate-400 mt-3 pt-2 border-t border-slate-100">Permohonan disetujui keuangan & cair</p>
         </div>
 
         {{-- Card 3: Realisasi --}}
-        <div class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-xs flex flex-col justify-between">
+        <div class="@container bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-xs flex flex-col justify-between">
             <div>
                 <div class="flex items-center justify-between text-slate-500 mb-2">
                     <span class="text-[11px] font-bold uppercase tracking-wider text-emerald-700">Realisasi</span>
@@ -223,15 +225,16 @@
                         </svg>
                     </span>
                 </div>
-                <p class="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 tabular-nums">
-                    Rp {{ number_format($kpiRealisasi, 0, ',', '.') }}
+                <p class="flex items-baseline gap-1.5 text-[clamp(0.8125rem,9.5cqi,1.25rem)] font-bold leading-tight tracking-tight text-slate-900 tabular-nums">
+                    <span class="text-xs font-semibold tracking-normal text-slate-600">Rp</span>
+                    <span class="min-w-0 wrap-anywhere">{{ number_format($kpiRealisasi, 0, ',', '.') }}</span>
                 </p>
             </div>
             <p class="text-[10px] text-slate-400 mt-3 pt-2 border-t border-slate-100">Berdasarkan dokumen Laporan selesai</p>
         </div>
 
         {{-- Card 4: Sisa Tersedia --}}
-        <div class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-xs flex flex-col justify-between">
+        <div class="@container bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-xs flex flex-col justify-between">
             <div>
                 <div class="flex items-center justify-between text-slate-500 mb-2">
                     <span class="text-[11px] font-bold uppercase tracking-wider text-blue-800">Sisa Tersedia</span>
@@ -244,8 +247,9 @@
                 @if (is_null($kpiSisa))
                     <p class="text-sm font-semibold text-slate-400 mt-2">N/A (filter divisi)</p>
                 @else
-                    <p class="text-xl sm:text-2xl font-bold tracking-tight text-blue-900 tabular-nums">
-                        Rp {{ number_format($kpiSisa, 0, ',', '.') }}
+                    <p class="flex items-baseline gap-1.5 text-[clamp(0.8125rem,9.5cqi,1.25rem)] font-bold leading-tight tracking-tight text-blue-900 tabular-nums">
+                        <span class="text-xs font-semibold tracking-normal text-slate-600">Rp</span>
+                        <span class="min-w-0 wrap-anywhere">{{ number_format($kpiSisa, 0, ',', '.') }}</span>
                     </p>
                 @endif
             </div>
@@ -253,7 +257,7 @@
         </div>
 
         {{-- Card 5: Serapan (%) --}}
-        <div class="col-span-2 lg:col-span-1 bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-xs flex flex-col justify-between">
+        <div class="min-[480px]:col-span-2 xl:col-span-1 bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-xs flex flex-col justify-between">
             <div>
                 <div class="flex items-center justify-between text-slate-500 mb-2">
                     <span class="text-[11px] font-bold uppercase tracking-wider text-slate-700">Serapan Anggaran</span>
@@ -278,33 +282,70 @@
     </div>
 
     {{-- Monthly Chart --}}
-    <div class="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-xs">
-        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-4">
+    <section class="min-w-0 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs sm:p-6" aria-labelledby="budget-chart-title">
+        <div class="flex flex-wrap items-start justify-between gap-4">
             <div>
-                <h2 class="text-sm font-bold text-slate-900 uppercase tracking-wider">
-                    Tren Pengeluaran & Keterikatan Dana Bulanan
+                <h2 id="budget-chart-title" class="text-base font-bold tracking-tight text-md-primary sm:text-lg">
+                    Dana Terikat dan Realisasi Bulanan
                 </h2>
-                <p class="text-xs text-slate-500 mt-0.5">
-                    Perbandingan alokasi budget, dana terikat permohonan, dan realisasi Laporan s.d. bulan dipilih
+                <p id="budget-chart-period" class="mt-1 text-xs text-slate-600">
+                    {{ count($chartLabels) > 1 ? 'Jan s.d. ' : '' }}{{ end($chartLabels) }}
+                    {{ $daftarTahun->firstWhere('id', $tahunAnggaranId)?->tahun }}
                 </p>
             </div>
-            <div class="flex items-center gap-4 text-xs font-medium text-slate-600">
-                <span class="inline-flex items-center gap-1.5">
-                    <span class="w-3 h-3 rounded-xs bg-[#0F2F57]"></span> Budget
-                </span>
-                <span class="inline-flex items-center gap-1.5">
-                    <span class="w-3 h-3 rounded-xs bg-[#D97706]"></span> Terikat
-                </span>
-                <span class="inline-flex items-center gap-1.5">
-                    <span class="w-3 h-3 rounded-xs bg-[#059669]"></span> Realisasi
-                </span>
-            </div>
+            @if ($kpiBudget !== null)
+                <dl class="rounded-xl bg-slate-50 px-3.5 py-2">
+                    <dt class="text-xs font-medium text-slate-600">Plafon RAB tahunan</dt>
+                    <dd class="mt-0.5 text-sm font-bold text-md-primary tabular-nums">Rp {{ number_format($kpiBudget, 0, ',', '.') }}</dd>
+                </dl>
+            @endif
         </div>
 
-        <div class="h-64 sm:h-72 w-full relative" wire:ignore>
-            <canvas id="budgetChart"></canvas>
+        <div class="mt-5 flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-slate-100 pt-4 text-xs font-semibold text-slate-700">
+            <span class="inline-flex items-center gap-2">
+                <span class="size-2.5 rounded-sm bg-[#B45309]" aria-hidden="true"></span> Dana Terikat
+            </span>
+            <span class="inline-flex items-center gap-2">
+                <span class="size-2.5 rounded-sm bg-[#047857]" aria-hidden="true"></span> Realisasi
+            </span>
         </div>
-    </div>
+
+        <div class="mt-3" wire:ignore>
+            <div class="relative h-56 min-w-0 sm:h-72 xl:h-80" hidden>
+                <canvas id="budgetChart" role="img" aria-labelledby="budget-chart-title" aria-describedby="budget-chart-period"></canvas>
+            </div>
+            <p class="rounded-xl bg-slate-50 px-4 py-6 text-center text-sm text-slate-600" data-chart-message>
+                Grafik tidak tersedia. Buka tabel bulanan untuk melihat nominal.
+            </p>
+        </div>
+
+        <details class="mt-3 border-t border-slate-100">
+            <summary class="min-h-11 cursor-pointer content-center rounded-md text-xs font-semibold text-md-primary focus-visible:outline-2 focus-visible:outline-md-primary">
+                Lihat data bulanan
+            </summary>
+            <div class="overflow-x-auto">
+                <table class="w-full text-xs text-slate-700">
+                    <caption class="sr-only">Nominal dana terikat dan realisasi per bulan</caption>
+                    <thead class="bg-slate-50">
+                        <tr>
+                            <th scope="col" class="px-2 py-2 text-left sm:px-3">Bulan</th>
+                            <th scope="col" class="px-2 py-2 text-right sm:px-3">Dana Terikat</th>
+                            <th scope="col" class="px-2 py-2 text-right sm:px-3">Realisasi</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100">
+                        @foreach ($chartLabels as $index => $month)
+                            <tr>
+                                <th scope="row" class="px-2 py-2 text-left font-medium sm:px-3">{{ $month }}</th>
+                                <td class="px-2 py-2 text-right whitespace-nowrap tabular-nums sm:px-3">Rp {{ number_format($chartTerikat[$index], 0, ',', '.') }}</td>
+                                <td class="px-2 py-2 text-right whitespace-nowrap tabular-nums sm:px-3">Rp {{ number_format($chartRealisasi[$index], 0, ',', '.') }}</td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+        </details>
+    </section>
 
     {{-- Budget Health Summary Chips --}}
     <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs flex flex-wrap items-center justify-between gap-3">
@@ -542,24 +583,24 @@
                                     {{ $row['nama'] }}
                                 </div>
                             </td>
-                            <td class="py-2.5 px-3.5 text-right tabular-nums">
+                            <td class="py-2.5 px-3.5 text-right whitespace-nowrap tabular-nums">
                                 @if ($unitId)
                                     <span class="text-slate-400">-</span>
                                 @else
-                                    Rp {{ number_format($row['effective_budget'], 0, ',', '.') }}
+                                    <span class="text-[11px] font-medium text-slate-600">Rp</span> {{ number_format($row['effective_budget'], 0, ',', '.') }}
                                 @endif
                             </td>
-                            <td class="py-2.5 px-3.5 text-right tabular-nums text-amber-700">
-                                Rp {{ number_format($row['dana_terikat'], 0, ',', '.') }}
+                            <td class="py-2.5 px-3.5 text-right whitespace-nowrap tabular-nums text-amber-700">
+                                <span class="text-[11px] font-medium text-slate-600">Rp</span> {{ number_format($row['dana_terikat'], 0, ',', '.') }}
                             </td>
-                            <td class="py-2.5 px-3.5 text-right tabular-nums text-emerald-700">
-                                Rp {{ number_format($row['realisasi'], 0, ',', '.') }}
+                            <td class="py-2.5 px-3.5 text-right whitespace-nowrap tabular-nums text-emerald-700">
+                                <span class="text-[11px] font-medium text-slate-600">Rp</span> {{ number_format($row['realisasi'], 0, ',', '.') }}
                             </td>
-                            <td class="py-2.5 px-3.5 text-right tabular-nums font-medium text-slate-900">
+                            <td class="py-2.5 px-3.5 text-right whitespace-nowrap tabular-nums font-semibold text-slate-900">
                                 @if ($unitId)
                                     <span class="text-slate-400">-</span>
                                 @else
-                                    Rp {{ number_format($row['sisa_tersedia'], 0, ',', '.') }}
+                                    <span class="text-[11px] font-medium text-slate-600">Rp</span> {{ number_format($row['sisa_tersedia'], 0, ',', '.') }}
                                 @endif
                             </td>
                             <td class="py-2.5 px-3.5 text-center tabular-nums">
@@ -607,87 +648,87 @@
 
 @script
 <script>
-    let chart = null;
+    const canvas = document.getElementById('budgetChart');
+    const plot = canvas?.parentElement;
+    const message = plot?.nextElementSibling;
+    const rupiah = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 2 });
+    const axisLabel = (value) => {
+        const absolute = Math.abs(value);
+        if (absolute >= 1_000_000_000) return `${rupiah.format(value / 1_000_000_000)} M`;
+        if (absolute >= 1_000_000) return `${rupiah.format(value / 1_000_000)} jt`;
+        if (absolute >= 1_000) return `${rupiah.format(value / 1_000)} rb`;
+        return rupiah.format(value);
+    };
 
-    const renderChart = (d) => {
-        const canvas = document.getElementById('budgetChart');
+    let chart;
+
+    const renderChart = ({ labels, terikat, realisasi }) => {
         if (!canvas) return;
 
-        if (chart) chart.destroy();
+        const hasData = terikat.some(Boolean) || realisasi.some(Boolean);
+        if (hasData && typeof Chart === 'undefined') return;
+
+        plot.hidden = !hasData;
+        message.hidden = hasData;
+        if (!hasData) {
+            message.textContent = 'Belum ada dana terikat atau realisasi pada bulan yang dipilih.';
+            return;
+        }
+
+        if (chart) {
+            chart.data.labels = labels;
+            chart.data.datasets[0].data = terikat;
+            chart.data.datasets[1].data = realisasi;
+            chart.update('none');
+            return;
+        }
 
         chart = new Chart(canvas, {
             type: 'bar',
             data: {
-                labels: d.labels,
+                labels,
                 datasets: [
-                    {
-                        label: 'Realisasi Laporan',
-                        data: d.realisasi,
-                        backgroundColor: '#059669',
-                        borderRadius: 6,
-                        order: 3,
-                    },
-                    {
-                        label: 'Dana Terikat',
-                        data: d.terikat,
-                        backgroundColor: '#D97706',
-                        borderRadius: 6,
-                        order: 4,
-                    },
-                    {
-                        label: 'Total Budget Disahkan',
-                        data: d.budget,
-                        type: 'line',
-                        borderColor: '#0F2F57',
-                        borderWidth: 2,
-                        borderDash: [5, 5],
-                        pointRadius: 3,
-                        pointBackgroundColor: '#0F2F57',
-                        fill: false,
-                        order: 1,
-                    },
+                    { label: 'Dana Terikat', data: terikat, backgroundColor: '#B45309', hoverBackgroundColor: '#92400E' },
+                    { label: 'Realisasi', data: realisasi, backgroundColor: '#047857', hoverBackgroundColor: '#065F46' },
                 ],
             },
             options: {
                 responsive: true,
                 maintainAspectRatio: false,
+                animation: false,
+                interaction: { mode: 'index', intersect: false },
+                datasets: { bar: { borderRadius: 4, maxBarThickness: 28, categoryPercentage: 0.72 } },
+                font: { family: getComputedStyle(canvas).fontFamily },
                 plugins: {
                     legend: { display: false },
                     tooltip: {
+                        backgroundColor: '#0F2F57',
+                        padding: 10,
                         callbacks: {
-                            label: (ctx) =>
-                                (ctx.dataset.label || '') + ': Rp ' +
-                                new Intl.NumberFormat('id-ID').format(ctx.parsed.y || 0),
+                            label: ({ dataset, parsed }) => `${dataset.label}: Rp ${rupiah.format(parsed.y)}`,
                         },
                     },
                 },
                 scales: {
-                    x: { grid: { display: false } },
+                    x: {
+                        grid: { display: false },
+                        border: { color: '#CBD5E1' },
+                        ticks: { color: '#475569', maxRotation: 0 },
+                    },
                     y: {
                         beginAtZero: true,
-                        ticks: {
-                            callback: (v) => {
-                                if (v >= 1000000000) return (v / 1000000000) + ' M';
-                                if (v >= 1000000) return (v / 1000000) + ' Jt';
-                                return v;
-                            },
-                        },
+                        border: { display: false },
+                        grid: { color: '#E2E8F0', drawTicks: false },
+                        ticks: { color: '#475569', maxTicksLimit: 5, padding: 8, callback: axisLabel },
                     },
                 },
             },
         });
     };
 
-    // Render pertama kali
-    renderChart({
-        labels: @js($chartLabels),
-        terikat: @js($chartTerikat),
-        realisasi: @js($chartRealisasi),
-        budget: @js($chartBudget),
-    });
-
-    // Update saat filter berubah
-    $wire.on('chart-updated', (d) => renderChart(d));
+    renderChart({ labels: @js($chartLabels), terikat: @js($chartTerikat), realisasi: @js($chartRealisasi) });
+    $wire.on('chart-updated', renderChart);
+    document.addEventListener('livewire:navigating', () => chart?.destroy(), { once: true });
 </script>
 @endscript
 </div>

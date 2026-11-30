@@ -4,9 +4,11 @@ namespace App\Livewire\Profile;
 
 use App\Services\AuditLogger;
 use App\Services\DigitalSignatureService;
+use Exception;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\Rule;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
 use Livewire\Component;
@@ -28,6 +30,15 @@ class ProfileIndex extends Component
 
     public string $newPassword_confirmation = '';
 
+    public string $email = '';
+
+    public string $emailPassword = '';
+
+    public function mount(): void
+    {
+        $this->email = Auth::user()->email ?? '';
+    }
+
     public function updatedAvatarUpload(): void
     {
         $this->resetErrorBag('avatarUpload');
@@ -40,7 +51,7 @@ class ProfileIndex extends Component
     {
         $this->resetErrorBag('signatureUpload');
         if ($this->signatureUpload) {
-            $this->validateProfileImageUpload('signatureUpload', isRequired: false, isSignature: true);
+            $this->saveSignature();
         }
     }
 
@@ -94,24 +105,34 @@ class ProfileIndex extends Component
         $this->dispatch('profile-updated');
     }
 
-    public function saveSignature(): void
+    private function saveSignature(): void
     {
         $this->validateProfileImageUpload('signatureUpload', isRequired: true, isSignature: true);
 
         $user = Auth::user();
         $before = ['signature_path' => $user->signature_path];
 
-        $ext = strtolower($this->signatureUpload->getClientOriginalExtension() ?: 'png');
-        $path = (new DigitalSignatureService)->storeProfileImage(
-            $user,
-            'signatures',
-            $this->signatureUpload->getRealPath(),
-            $ext,
-            $user->signature_path
-        );
+        try {
+            $path = (new DigitalSignatureService)->storeProfileImage(
+                $user,
+                'signatures',
+                $this->signatureUpload->getRealPath(),
+                $this->signatureUpload->guessExtension() ?: 'png',
+                null
+            );
+        } catch (Exception $exception) {
+            report($exception);
+            $this->addError('signatureUpload', 'Tanda tangan gagal disimpan. Silakan coba lagi.');
+
+            return;
+        }
 
         $user->signature_path = $path;
         $user->save();
+
+        if ($before['signature_path']) {
+            Storage::disk('local')->delete($before['signature_path']);
+        }
 
         (new AuditLogger)->log('profile.signature_updated', $user, $before, ['signature_path' => $path]);
 
@@ -120,7 +141,7 @@ class ProfileIndex extends Component
 
         $msg = 'Tanda tangan digital (354 x 236 px) berhasil disimpan.';
         session()->flash('success', $msg);
-        $this->dispatch('notify', ['type' => 'success', 'message' => $msg]);
+        $this->dispatch('notify', type: 'success', message: $msg);
     }
 
     public function deleteSignature(): void
@@ -169,12 +190,48 @@ class ProfileIndex extends Component
         $this->dispatch('notify', ['type' => 'success', 'message' => $msg]);
     }
 
+    public function updateEmail(): void
+    {
+        $user = Auth::user();
+        $this->email = trim($this->email);
+
+        try {
+            $this->validate([
+                'email' => ['required', 'email:filter', 'max:255', Rule::unique('users', 'email')->ignore($user)],
+                'emailPassword' => ['required', 'current_password'],
+            ], [
+                'email.required' => 'Email wajib diisi.',
+                'email.email' => 'Masukkan alamat email yang valid.',
+                'email.max' => 'Email maksimal 255 karakter.',
+                'email.unique' => 'Email ini sudah digunakan oleh akun lain.',
+                'emailPassword.required' => 'Kata sandi saat ini wajib diisi.',
+                'emailPassword.current_password' => 'Kata sandi saat ini tidak sesuai.',
+            ]);
+        } finally {
+            $this->reset('emailPassword');
+        }
+
+        $before = $user->email;
+        if ($this->email !== $before) {
+            $user->email = $this->email;
+            $user->email_verified_at = null;
+            $user->save();
+
+            (new AuditLogger)->log('profile.email_updated', $user, ['email' => $before], ['email' => $user->email]);
+        }
+
+        $msg = 'Email akun Anda berhasil disimpan.';
+        session()->flash('success', $msg);
+        $this->dispatch('notify', type: 'success', message: $msg);
+    }
+
     private function validateProfileImageUpload(string $field, bool $isRequired = false, bool $isSignature = false): void
     {
         $label = $isSignature ? 'tanda tangan digital' : 'foto profil';
         $service = new DigitalSignatureService;
 
         $rules = [
+            'bail',
             $isRequired ? 'required' : 'nullable',
             'image',
             'mimes:png,jpg,jpeg,webp',

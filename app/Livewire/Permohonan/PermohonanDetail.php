@@ -81,11 +81,17 @@ class PermohonanDetail extends Component
         abort_unless($user && $user->can('view', $permohonan), 403, 'Anda tidak memiliki hak akses untuk melihat permohonan dari divisi lain.');
 
         foreach ($permohonan->items as $item) {
-            $this->approvedItemAmounts[$item->id] = $item->jumlah_disetujui ?? $item->jumlah_diminta;
+            $this->approvedItemAmounts[$item->id] = $item->jumlah_disetujui
+                ?? $permohonan->persetujuan_sementara['items'][$item->id]
+                ?? $item->jumlah_diminta;
         }
+        $this->proxyNotes = $permohonan->persetujuan_sementara['catatan'] ?? '';
 
         if (request()->boolean('cairkan') && $this->canCairkan) {
             $this->openCairkanModal();
+        }
+        if (request()->boolean('tolak') && $this->canProxyFinanceApprove) {
+            $this->openAction('tolak');
         }
     }
 
@@ -147,7 +153,9 @@ class PermohonanDetail extends Component
                 'class' => 'bg-indigo-50 text-indigo-700 border-indigo-200',
             ],
             'diketahui_kadiv' => [
-                'label' => 'Menunggu Persetujuan Keuangan',
+                'label' => $this->permohonan->persetujuan_sementara !== null
+                    ? 'Disetujui Sementara (Belum Siap Cair)'
+                    : 'Menunggu Persetujuan Keuangan',
                 'class' => 'bg-purple-50 text-purple-700 border-purple-200',
             ],
             'disetujui_keuangan' => [
@@ -439,21 +447,9 @@ class PermohonanDetail extends Component
         return $isAuthorized && in_array($p->status, ['draft', 'perlu_perbaikan']);
     }
 
-    public function getCanEditDraftProperty(): bool
+    public function getCanEditProperty(): bool
     {
-        $user = Auth::user();
-        $p = $this->permohonan;
-
-        if (! $user) {
-            return false;
-        }
-
-        $isAuthorized = ($p->user_id === $user->id)
-            || ($p->pengusul_id === $user->id)
-            || ($user->role === 'admin')
-            || (bool) $user->is_petugas_input;
-
-        return $isAuthorized && in_array($p->status, ['draft', 'perlu_perbaikan'], true);
+        return Auth::user()?->can('update', $this->permohonan) ?? false;
     }
 
     public function getCanChangePemohonProperty(): bool
@@ -638,7 +634,7 @@ class PermohonanDetail extends Component
             return;
         }
 
-        unset($this->permohonan);
+        unset($this->permohonan, $this->canApprove, $this->isFinanceStage, $this->canProxyFinanceApprove, $this->canCancel, $this->canAssignBudget);
 
         session()->flash('success', $msg);
         $this->dispatch('notify', ['type' => 'success', 'message' => $msg]);
@@ -650,9 +646,9 @@ class PermohonanDetail extends Component
         $this->submitKeuanganApproval(true);
     }
 
-    public function submitKeuanganApproval(bool $openCairkanAfter = false): void
+    public function submitKeuanganApproval(bool $andProcess = false): void
     {
-        abort_unless($this->canProxyFinanceApprove, 403, 'Anda tidak berwenang memberikan persetujuan akhir pada permohonan ini.');
+        abort_unless($this->canProxyFinanceApprove, 403, 'Anda tidak berwenang memutuskan permohonan ini pada tahap Keuangan.');
 
         foreach ($this->approvedItemAmounts as $id => $val) {
             if (is_string($val)) {
@@ -700,8 +696,8 @@ class PermohonanDetail extends Component
             $workflow = new PermohonanWorkflow;
             $workflow->approve($p, Auth::user(), [
                 'items' => $this->approvedItemAmounts,
-                'catatan' => $this->proxyNotes ?: "Disetujui oleh {$step2Label}",
-            ]);
+                'catatan' => $this->proxyNotes ?: ($andProcess ? "Disetujui oleh {$step2Label}" : null),
+            ], finalizeFinance: $andProcess);
         } catch (RuntimeException $e) {
             $this->addError('approvedItemAmounts', $e->getMessage());
             $this->dispatch('notify', ['type' => 'error', 'message' => $e->getMessage()]);
@@ -710,22 +706,14 @@ class PermohonanDetail extends Component
         }
 
         unset($this->permohonan);
-        $this->reset('proxyNotes');
-
-        foreach ($this->permohonan->items as $item) {
-            $this->approvedItemAmounts[$item->id] = $item->jumlah_disetujui ?? $item->jumlah_diminta;
-        }
-
-        if ($openCairkanAfter && $this->canCairkan) {
+        if ($andProcess) {
+            unset($this->canApprove, $this->isFinanceStage, $this->canProxyFinanceApprove, $this->canCancel);
+            $this->reset('proxyNotes');
             $this->openCairkanModal();
-            $msg = 'Persetujuan Keuangan berhasil dicatat. Silakan lengkapi penerbitan Pencairan PPD.';
-            session()->flash('success', $msg);
-            $this->dispatch('notify', ['type' => 'success', 'message' => $msg]);
-
-            return;
+            $msg = 'Persetujuan final dicatat. Lengkapi penerbitan PPD untuk mencatat pencairan.';
+        } else {
+            $msg = 'Persetujuan sementara disimpan. Permohonan belum bisa dicairkan dan masih bisa ditolak.';
         }
-
-        $msg = "Persetujuan akhir {$step2Label} berhasil dicatat. Dana kini berstatus TERIKAT.";
 
         session()->flash('success', $msg);
         $this->dispatch('notify', ['type' => 'success', 'message' => $msg]);
@@ -832,7 +820,7 @@ class PermohonanDetail extends Component
             ]);
             $this->showCairkanModal = false;
             $this->buktiTransferFile = null;
-            unset($this->permohonan);
+            unset($this->permohonan, $this->canCairkan);
             $msg = "Pencairan PPD {$pencairan->no_ppd} berhasil diterbitkan.";
             session()->flash('success', $msg);
             $this->dispatch('notify', ['type' => 'success', 'message' => $msg]);

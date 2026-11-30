@@ -1196,9 +1196,9 @@ class PermohonanWorkflow
     /**
      * Persetujuan berjenjang permohonan dana.
      */
-    public function approve(Permohonan $permohonan, User $approver, array $data = []): Permohonan
+    public function approve(Permohonan $permohonan, User $approver, array $data = [], ?bool $finalizeFinance = null): Permohonan
     {
-        return DB::transaction(function () use ($permohonan, $approver, $data) {
+        return DB::transaction(function () use ($permohonan, $approver, $data, $finalizeFinance) {
             $locked = Permohonan::with(['items', 'user.leveling', 'user.unit', 'unit.parent', 'levelingRequired'])
                 ->lockForUpdate()
                 ->findOrFail($permohonan->id);
@@ -1209,6 +1209,10 @@ class PermohonanWorkflow
 
             if (! in_array($locked->status, ['diajukan', 'menunggu_kadiv', 'diketahui_kadiv'], true)) {
                 throw new RuntimeException("Permohonan dengan status {$locked->status} tidak dalam antrean persetujuan.");
+            }
+
+            if ($finalizeFinance !== null && $locked->status !== 'diketahui_kadiv') {
+                throw new RuntimeException('Permohonan tidak lagi menunggu keputusan Keuangan.');
             }
 
             $chain = $this->resolveApprovalChainForPermohonan($locked);
@@ -1225,6 +1229,7 @@ class PermohonanWorkflow
             }
 
             $currentCycle = $this->getCurrentCycle($locked);
+            $before = $locked->toArray();
             $tahap = '';
             $nextStatus = '';
 
@@ -1243,7 +1248,8 @@ class PermohonanWorkflow
             } else {
                 // Tahap akhir ('diketahui_kadiv' -> 'disetujui_keuangan') oleh Keuangan
                 $tahap = 'keuangan';
-                $itemApprovals = $data['items'] ?? [];
+                $itemApprovals = $data['items'] ?? $locked->persetujuan_sementara['items'] ?? [];
+                $provisionalAmounts = [];
                 $totalDisetujui = 0;
 
                 foreach ($locked->items as $item) {
@@ -1262,8 +1268,12 @@ class PermohonanWorkflow
                         );
                     }
 
-                    $item->jumlah_disetujui = $nominalSetuju;
-                    $item->save();
+                    if ($finalizeFinance === false) {
+                        $provisionalAmounts[$item->id] = $nominalSetuju;
+                    } else {
+                        $item->jumlah_disetujui = $nominalSetuju;
+                        $item->save();
+                    }
                     $totalDisetujui += $nominalSetuju;
                 }
 
@@ -1271,6 +1281,18 @@ class PermohonanWorkflow
                     throw new RuntimeException('Total nominal yang disetujui harus lebih dari Rp 0.');
                 }
 
+                if ($finalizeFinance === false) {
+                    $locked->persetujuan_sementara = [
+                        'items' => $provisionalAmounts,
+                        'catatan' => $data['catatan'] ?? null,
+                    ];
+                    $locked->save();
+                    (new AuditLogger)->log('permohonan.approved_provisionally.keuangan', $locked, $before, $locked->toArray());
+
+                    return $locked;
+                }
+
+                $locked->persetujuan_sementara = null;
                 $locked->total_disetujui = $totalDisetujui;
                 $nextStatus = 'disetujui_keuangan'; // Dana resmi TERIKAT
             }
@@ -1308,7 +1330,6 @@ class PermohonanWorkflow
                 'signature_confirmed_at' => $needsSignatureConfirm ? null : now(),
             ]);
 
-            $before = $locked->toArray();
             $locked->status = $nextStatus;
             if ($nextStatus === 'diketahui_kadiv') {
                 $locked->atasan_id = null;
@@ -1398,6 +1419,7 @@ class PermohonanWorkflow
 
             $before = $locked->toArray();
             $locked->status = 'perlu_perbaikan';
+            $locked->persetujuan_sementara = null;
             $locked->save();
 
             (new DigitalSignatureService)->supersedePendingForDocument($locked, $currentCycle);
@@ -1451,6 +1473,7 @@ class PermohonanWorkflow
 
             $before = $locked->toArray();
             $locked->status = 'ditolak';
+            $locked->persetujuan_sementara = null;
             $locked->save();
 
             (new DigitalSignatureService)->supersedePendingForDocument($locked, $currentCycle);
@@ -1501,6 +1524,7 @@ class PermohonanWorkflow
 
             $before = $locked->toArray();
             $locked->status = 'dibatalkan';
+            $locked->persetujuan_sementara = null;
             $locked->save();
 
             (new DigitalSignatureService)->supersedePendingForDocument($locked, $currentCycle);

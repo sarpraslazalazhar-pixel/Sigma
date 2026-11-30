@@ -411,27 +411,24 @@ class PencairanWorkflowTest extends TestCase
         $this->assertSame($mgrDkl->id, $compDkl->get('pjId'));
     }
 
-    public function test_permohonan_create_auto_selects_infak_umum_for_humas_and_amil_for_other(): void
+    public function test_tu_create_defaults_to_infak_umum_for_humas_and_zakat_amil_for_kelembagaan(): void
     {
-        $unitHumas = Unit::where('kode', 'UNT-SEK-HUM')->firstOrFail();
-        $unitKlm = Unit::where('kode', 'UNT-SEK-KLM')->firstOrFail();
-        $infakUmum = SumberDana::where('nama', 'like', '%Infak Umum%')->firstOrFail();
-        $zakat = SumberDana::where('nama', 'like', '%Zakat%')->firstOrFail();
+        $pemohonHumas = User::where('username', 'bayu.setiawan')->firstOrFail();
+        $pemohonKelembagaan = User::where('username', 'anas.priyogi')->firstOrFail();
+        $infakUmum = SumberDana::where('nama', 'Infak Umum')->firstOrFail();
+        $zakat = SumberDana::where('nama', 'Zakat')->firstOrFail();
         $asnafAmil = Asnaf::where('nama', 'Amil')->firstOrFail();
 
-        // Humas -> Infak Umum
-        Livewire::actingAs($this->financeUser)
+        Livewire::actingAs($this->petugasUser)
             ->test(PermohonanCreate::class)
-            ->set('unit_id', $unitHumas->id)
-            ->assertSet('sumber_dana_id', $infakUmum->id);
-
-        // Non-Humas (selain Humas) -> Amil / Zakat
-        Livewire::actingAs($this->financeUser)
-            ->test(PermohonanCreate::class)
-            ->set('unit_id', $unitKlm->id)
+            ->set('user_id', $pemohonHumas->id)
+            ->assertSet('sumber_dana_id', $infakUmum->id)
+            ->assertSet('items.0.asnaf_id', null)
+            ->set('user_id', $pemohonKelembagaan->id)
             ->assertSet('sumber_dana_id', $zakat->id)
+            ->assertSet('items.0.asnaf_id', $asnafAmil->id)
             ->call('addItem')
-            ->assertCount('items', 2);
+            ->assertSet('items.1.asnaf_id', $asnafAmil->id);
     }
 
     public function test_cairkan_modal_and_workflow_auto_select_kadiv_when_permohonan_owned_by_kadiv(): void

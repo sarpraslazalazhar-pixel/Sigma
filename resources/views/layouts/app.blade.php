@@ -33,7 +33,22 @@
         data-sigma-auth="{{ Auth::check() ? '1' : '0' }}"
         data-sigma-badge="{{ $initialBadgeCount }}"
         class="min-h-full font-sans antialiased text-slate-800 bg-slate-50 selection:bg-blue-600 selection:text-white"
-        x-data="{ sidebarOpen: false }"
+        x-data="{
+            sidebarOpen: false,
+            sidebarCompact: false,
+            init() {
+                try { this.sidebarCompact = localStorage.getItem('sigma.sidebar.compact') === '1' } catch {}
+            },
+            setSidebarCompact(compact) {
+                this.sidebarCompact = compact;
+                try { localStorage.setItem('sigma.sidebar.compact', compact ? '1' : '0') } catch {}
+            },
+            closeSidebar() {
+                this.sidebarOpen = false;
+                this.$nextTick(() => this.$refs.sidebarOpenButton.focus());
+            }
+        }"
+        @resize.window="if (sidebarOpen && matchMedia('(min-width: 64rem)').matches) sidebarOpen = false"
     >
         {{-- Material Design 3 Top Linear Progress Bar saat aksi Livewire --}}
         <div
@@ -97,7 +112,7 @@
                 x-transition:leave="transition-opacity ease-linear duration-200"
                 x-transition:leave-start="opacity-100"
                 x-transition:leave-end="opacity-0"
-                @click="sidebarOpen = false"
+                @click="closeSidebar()"
                 class="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-40 lg:hidden"
                 aria-hidden="true"
                 x-cloak
@@ -105,23 +120,28 @@
 
             {{-- Left Sidebar --}}
             <aside
-                :class="sidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'"
-                class="w-64 xl:w-72 h-screen bg-white border-r border-slate-200 flex flex-col justify-between shrink-0 fixed inset-y-0 left-0 z-50 lg:static transition-transform duration-200 ease-in-out"
+                id="app-sidebar"
+                :data-compact="sidebarCompact"
+                :class="{ 'visible translate-x-0': sidebarOpen, 'invisible -translate-x-full': !sidebarOpen }"
+                @keydown.escape.stop="if (sidebarOpen) closeSidebar()"
+                class="app-sidebar invisible -translate-x-full lg:visible lg:translate-x-0 w-64 xl:w-72 h-screen bg-white border-r border-slate-200 flex flex-col justify-between shrink-0 fixed inset-y-0 left-0 z-50 lg:static transition-[width,translate,visibility] duration-200 ease-in-out motion-reduce:transition-none"
             >
                     {{-- Header Brand --}}
-                    <div class="h-16 px-5 flex items-center justify-between border-b border-slate-100 shrink-0">
-                        <a href="{{ route('dashboard') }}" wire:navigate class="flex items-center">
+                    <div class="sidebar-brand h-16 px-5 flex items-center justify-between border-b border-slate-100 shrink-0">
+                        <a href="{{ route('dashboard') }}" wire:navigate @click="sidebarOpen = false" class="flex items-center" aria-label="SIGMA LAZ Al-Azhar, Dashboard">
                             <img
                                 src="{{ asset('images/logo-sigma.svg') }}"
-                                alt="SIGMA LAZ Al-Azhar"
-                                class="h-11 w-auto max-w-[200px] xl:max-w-[220px] object-contain"
+                                alt=""
+                                class="sidebar-wordmark h-14 w-auto max-w-[200px] xl:max-w-[220px] object-contain"
                             >
+                            <img src="{{ asset('images/logo-mark.svg') }}" alt="" class="sidebar-mark hidden h-8 w-auto">
                         </a>
                         {{-- Close button for mobile drawer --}}
                         <button
                             type="button"
-                            @click="sidebarOpen = false"
-                            class="lg:hidden shrink-0 p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors"
+                            x-ref="sidebarCloseButton"
+                            @click="closeSidebar()"
+                            class="lg:hidden shrink-0 size-11 inline-flex items-center justify-center rounded-lg text-slate-600 hover:text-slate-700 hover:bg-slate-100 transition-colors"
                             aria-label="Tutup menu navigasi"
                         >
                             <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -131,10 +151,10 @@
                     </div>
 
                     {{-- Nav Menus --}}
-                <nav class="flex-1 overflow-y-auto px-3 py-4 space-y-6">
+                <nav class="sidebar-menu flex-1 overflow-y-auto px-3 py-4 space-y-6" aria-label="Navigasi utama">
                         {{-- Menu Utama --}}
                         <div>
-                            <p class="px-3 text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-2">
+                            <p class="sidebar-meta px-3 text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-2">
                                 MENU UTAMA
                             </p>
                             <div class="space-y-1">
@@ -143,12 +163,13 @@
                                     href="{{ route('dashboard') }}"
                                     wire:navigate
                                     @click="sidebarOpen = false"
+                                    title="Dashboard"
                                     class="{{ request()->routeIs('dashboard') ? 'bg-[#DCE5F6] text-[#001B3E] font-semibold' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900' }} rounded-xl flex items-center gap-3 px-3.5 py-2.5 text-sm transition-colors"
                                 >
                                     <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" />
                                     </svg>
-                                    <span class="flex-1 truncate">Dashboard</span>
+                                    <span class="sidebar-label flex-1 truncate">Dashboard</span>
                                 </a>
 
                                 {{-- Master Anggaran --}}
@@ -156,12 +177,13 @@
                                     href="{{ route('master.kode-anggaran') }}"
                                     wire:navigate
                                     @click="sidebarOpen = false"
+                                    title="Master Anggaran"
                                     class="{{ request()->routeIs('master.kode-anggaran') ? 'bg-[#DCE5F6] text-[#001B3E] font-semibold' : 'text-slate-700 hover:bg-slate-100 hover:text-slate-900' }} rounded-xl flex items-center gap-3 px-3.5 py-2.5 text-sm transition-colors"
                                 >
                                     <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z" />
                                     </svg>
-                                    <span class="truncate">Master Anggaran</span>
+                                    <span class="sidebar-label truncate">Master Anggaran</span>
                                 </a>
 
                                 {{-- Unit & Divisi --}}
@@ -169,12 +191,13 @@
                                     href="{{ route('master.unit-divisi') }}"
                                     wire:navigate
                                     @click="sidebarOpen = false"
+                                    title="Unit &amp; Divisi"
                                     class="{{ request()->routeIs('master.unit-divisi') ? 'bg-[#DCE5F6] text-[#001B3E] font-semibold' : 'text-slate-700 hover:bg-slate-100 hover:text-slate-900' }} rounded-xl flex items-center gap-3 px-3.5 py-2.5 text-sm transition-colors"
                                 >
                                     <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" />
                                     </svg>
-                                    <span class="truncate">Unit & Divisi</span>
+                                    <span class="sidebar-label truncate">Unit & Divisi</span>
                                 </a>
 
                                 {{-- Permohonan Dana --}}
@@ -182,16 +205,17 @@
                                     href="{{ route('permohonan.index') }}"
                                     wire:navigate
                                     @click="sidebarOpen = false"
+                                    title="Permohonan Dana"
                                     class="{{ request()->routeIs('permohonan.*') ? 'bg-[#DCE5F6] text-[#001B3E] font-semibold' : 'text-slate-700 hover:bg-slate-100 hover:text-slate-900' }} rounded-xl flex items-center justify-between gap-2 px-3.5 py-2.5 text-sm transition-colors"
                                 >
                                     <span class="flex items-center gap-3 truncate">
                                         <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
                                         </svg>
-                                        <span class="truncate">Permohonan Dana</span>
+                                        <span class="sidebar-label truncate">Permohonan Dana</span>
                                     </span>
                                     @if ($pendingActions['permohonan'] > 0)
-                                        <span class="bg-rose-600 text-white text-[10px] font-bold rounded-full min-w-5 h-5 px-1.5 inline-flex items-center justify-center shrink-0">
+                                        <span class="sidebar-count bg-rose-600 text-white text-[10px] font-bold rounded-full min-w-5 h-5 px-1.5 inline-flex items-center justify-center shrink-0">
                                             {{ $pendingActions['permohonan'] > 99 ? '99+' : $pendingActions['permohonan'] }}
                                         </span>
                                     @endif
@@ -203,16 +227,17 @@
                                         href="{{ route('keuangan.verifikasi') }}"
                                         wire:navigate
                                         @click="sidebarOpen = false"
+                                        title="Verifikasi Keuangan"
                                         class="{{ request()->routeIs('keuangan.verifikasi') ? 'bg-[#DCE5F6] text-[#001B3E] font-semibold' : 'text-slate-700 hover:bg-slate-100 hover:text-slate-900' }} rounded-xl flex items-center justify-between gap-2 px-3.5 py-2.5 text-sm transition-colors"
                                     >
                                         <span class="flex items-center gap-3 truncate">
                                             <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
                                             </svg>
-                                            <span class="truncate">Verifikasi Keuangan</span>
+                                            <span class="sidebar-label truncate">Verifikasi Keuangan</span>
                                         </span>
                                         @if ($pendingActions['verifikasi_keuangan'] > 0)
-                                            <span class="bg-rose-600 text-white text-[10px] font-bold rounded-full min-w-5 h-5 px-1.5 inline-flex items-center justify-center shrink-0">
+                                            <span class="sidebar-count bg-rose-600 text-white text-[10px] font-bold rounded-full min-w-5 h-5 px-1.5 inline-flex items-center justify-center shrink-0">
                                                 {{ $pendingActions['verifikasi_keuangan'] > 99 ? '99+' : $pendingActions['verifikasi_keuangan'] }}
                                             </span>
                                         @endif
@@ -224,28 +249,30 @@
                                     href="{{ route('pencairan.index') }}"
                                     wire:navigate
                                     @click="sidebarOpen = false"
+                                    title="Pencairan PPD"
                                     class="{{ request()->routeIs('pencairan.*') ? 'bg-[#DCE5F6] text-[#001B3E] font-semibold' : 'text-slate-700 hover:bg-slate-100 hover:text-slate-900' }} rounded-xl flex items-center gap-3 px-3.5 py-2.5 text-sm transition-colors"
                                 >
                                     <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2zm7-5a2 2 0 11-4 0 2 2 0 014 0z" />
                                     </svg>
-                                    <span class="truncate">Pencairan PPD</span>
+                                    <span class="sidebar-label truncate">Pencairan PPD</span>
                                 </a>
                                 {{-- Laporan --}}
                                 <a
                                     href="{{ route('ump.index') }}"
                                     wire:navigate
                                     @click="sidebarOpen = false"
+                                    title="Laporan"
                                     class="{{ request()->routeIs('ump.*') ? 'bg-[#DCE5F6] text-[#001B3E] font-semibold' : 'text-slate-700 hover:bg-slate-100 hover:text-slate-900' }} rounded-xl flex items-center justify-between gap-2 px-3.5 py-2.5 text-sm transition-colors"
                                 >
                                     <span class="flex items-center gap-3 truncate">
                                         <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01" />
                                         </svg>
-                                        <span class="truncate">Laporan</span>
+                                        <span class="sidebar-label truncate">Laporan</span>
                                     </span>
                                     @if ($pendingActions['ump'] > 0)
-                                        <span class="bg-rose-600 text-white text-[10px] font-bold rounded-full min-w-5 h-5 px-1.5 inline-flex items-center justify-center shrink-0">
+                                        <span class="sidebar-count bg-rose-600 text-white text-[10px] font-bold rounded-full min-w-5 h-5 px-1.5 inline-flex items-center justify-center shrink-0">
                                             {{ $pendingActions['ump'] > 99 ? '99+' : $pendingActions['ump'] }}
                                         </span>
                                     @endif
@@ -254,20 +281,23 @@
                                 <div x-data="{ open: {{ request()->routeIs('laporan.*') ? 'true' : 'false' }} }" class="space-y-1">
                                     <button
                                         type="button"
-                                        @click="open = !open"
+                                        @click="if (sidebarCompact && !sidebarOpen) { setSidebarCompact(false); open = true } else { open = !open }"
+                                        :aria-expanded="open && (!sidebarCompact || sidebarOpen)"
+                                        aria-controls="sidebar-reports"
+                                        title="Monitoring &amp; Laporan"
                                         class="{{ request()->routeIs('laporan.*') ? 'bg-[#DCE5F6] text-[#001B3E] font-semibold' : 'text-slate-700 hover:bg-slate-100 hover:text-slate-900' }} w-full rounded-xl flex items-center justify-between px-3.5 py-2.5 text-sm transition-colors"
                                     >
                                         <span class="flex items-center gap-3 truncate">
                                             <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
                                             </svg>
-                                            <span class="truncate">Monitoring & Laporan</span>
+                                            <span class="sidebar-label truncate">Monitoring & Laporan</span>
                                         </span>
-                                        <svg class="w-4 h-4 transition-transform duration-200" :class="open ? 'rotate-180' : ''" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <svg class="sidebar-meta w-4 h-4 transition-transform duration-200 motion-reduce:transition-none" :class="open ? 'rotate-180' : ''" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
                                         </svg>
                                     </button>
-                                    <div x-show="open" class="pl-9 pr-2 py-1 space-y-1" x-cloak>
+                                    <div id="sidebar-reports" x-show="open" class="sidebar-meta pl-9 pr-2 py-1 space-y-1" x-cloak>
                                         <a
                                             href="{{ route('laporan.pengeluaran-bulanan') }}"
                                             wire:navigate
@@ -307,7 +337,7 @@
 
                         {{-- Pengaturan --}}
                         <div>
-                            <p class="px-3 text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-2">
+                            <p class="sidebar-meta px-3 text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-2">
                                 PENGATURAN
                             </p>
                             <div class="space-y-1">
@@ -315,18 +345,19 @@
                                     href="{{ route('master.tahun-anggaran') }}"
                                     wire:navigate
                                     @click="sidebarOpen = false"
+                                    title="Tahun Anggaran"
                                     class="{{ request()->routeIs('master.tahun-anggaran') ? 'bg-[#DCE5F6] text-[#001B3E] font-semibold' : 'text-slate-700 hover:bg-slate-100 hover:text-slate-900' }} rounded-xl flex items-center justify-between px-3.5 py-2.5 text-sm transition-colors"
                                 >
                                     <span class="flex items-center gap-3 truncate">
                                         <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
                                         </svg>
-                                        <span class="truncate">Tahun Anggaran</span>
+                                        <span class="sidebar-label truncate">Tahun Anggaran</span>
                                     </span>
                                     @php
                                         $sidebarTaAktif = \App\Models\TahunAnggaran::where('status', 'aktif')->first();
                                     @endphp
-                                    <span class="text-[9px] px-1.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-semibold border border-emerald-200">TA {{ $sidebarTaAktif?->tahun ?? '-' }} Aktif</span>
+                                    <span class="sidebar-meta text-[9px] px-1.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-semibold border border-emerald-200">TA {{ $sidebarTaAktif?->tahun ?? '-' }} Aktif</span>
                                 </a>
 
                                 @can('manage-users')
@@ -334,15 +365,16 @@
                                         href="{{ route('master.users') }}"
                                         wire:navigate
                                         @click="sidebarOpen = false"
+                                        title="Pengguna &amp; Leveling"
                                         class="{{ request()->routeIs('master.users') ? 'bg-[#DCE5F6] text-[#001B3E] font-semibold' : 'text-slate-700 hover:bg-slate-100 hover:text-slate-900' }} rounded-xl flex items-center justify-between px-3.5 py-2.5 text-sm transition-colors"
                                     >
                                         <span class="flex items-center gap-3 truncate">
                                             <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z" />
                                             </svg>
-                                            <span class="truncate">Pengguna & Leveling</span>
+                                            <span class="sidebar-label truncate">Pengguna & Leveling</span>
                                         </span>
-                                        <span class="text-[9px] px-1.5 py-0.5 rounded-full {{ request()->routeIs('master.users') ? 'bg-blue-200 text-[#001B3E]' : 'bg-slate-100 text-slate-500' }} font-semibold">Admin</span>
+                                        <span class="sidebar-meta text-[9px] px-1.5 py-0.5 rounded-full {{ request()->routeIs('master.users') ? 'bg-blue-200 text-[#001B3E]' : 'bg-slate-100 text-slate-500' }} font-semibold">Admin</span>
                                     </a>
                                 @endcan
                                 @can('view-audit-logs')
@@ -350,12 +382,13 @@
                                         href="{{ route('master.audit-logs') }}"
                                         wire:navigate
                                         @click="sidebarOpen = false"
+                                        title="Audit Trail"
                                         class="{{ request()->routeIs('master.audit-logs') ? 'bg-[#DCE5F6] text-[#001B3E] font-semibold' : 'text-slate-700 hover:bg-slate-100 hover:text-slate-900' }} rounded-xl flex items-center gap-3 px-3.5 py-2.5 text-sm transition-colors"
                                     >
                                         <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
                                         </svg>
-                                        <span class="truncate">Audit Trail</span>
+                                        <span class="sidebar-label truncate">Audit Trail</span>
                                     </a>
                                 @endcan
                                 @can('manage-master-data')
@@ -363,6 +396,7 @@
                                         href="{{ route('master.pengaturan') }}"
                                         wire:navigate
                                         @click="sidebarOpen = false"
+                                        title="Pengaturan Sistem"
                                         class="{{ request()->routeIs('master.pengaturan') ? 'bg-[#DCE5F6] text-[#001B3E] font-semibold' : 'text-slate-700 hover:bg-slate-100 hover:text-slate-900' }} rounded-xl flex items-center justify-between px-3.5 py-2.5 text-sm transition-colors"
                                     >
                                         <span class="flex items-center gap-3 truncate">
@@ -370,27 +404,28 @@
                                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.066 2.573c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.573 1.066c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.066-2.573c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
                                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
                                             </svg>
-                                            <span class="truncate">Pengaturan Sistem</span>
+                                            <span class="sidebar-label truncate">Pengaturan Sistem</span>
                                         </span>
-                                        <span class="text-[9px] px-1.5 py-0.5 rounded-full {{ request()->routeIs('master.pengaturan') ? 'bg-blue-200 text-[#001B3E]' : 'bg-slate-100 text-slate-500' }} font-semibold">Admin</span>
+                                        <span class="sidebar-meta text-[9px] px-1.5 py-0.5 rounded-full {{ request()->routeIs('master.pengaturan') ? 'bg-blue-200 text-[#001B3E]' : 'bg-slate-100 text-slate-500' }} font-semibold">Admin</span>
                                     </a>
                                 @endcan
                                 <a
                                     href="{{ route('profile') }}"
                                     wire:navigate
                                     @click="sidebarOpen = false"
+                                    title="Profil &amp; Tanda Tangan"
                                     class="{{ request()->routeIs('profile') ? 'bg-[#DCE5F6] text-[#001B3E] font-semibold' : 'text-slate-700 hover:bg-slate-100 hover:text-slate-900' }} rounded-xl flex items-center justify-between px-3.5 py-2.5 text-sm transition-colors"
                                 >
                                     <span class="flex items-center gap-3 truncate">
                                         <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
                                         </svg>
-                                        <span class="truncate">Profil &amp; Tanda Tangan</span>
+                                        <span class="sidebar-label truncate">Profil &amp; Tanda Tangan</span>
                                     </span>
                                     @if ($pendingActions['pending_signatures'] > 0)
-                                        <span class="text-[10px] px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-200 font-bold shrink-0">{{ $pendingActions['pending_signatures'] }} TTD</span>
+                                        <span class="sidebar-count sidebar-signature-count text-[10px] px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-200 font-bold shrink-0">{{ $pendingActions['pending_signatures'] }} TTD</span>
                                     @elseif (Auth::check() && ! Auth::user()->hasDigitalSignature())
-                                        <span class="text-[9px] px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-800 font-semibold">Belum TTD</span>
+                                        <span class="sidebar-count sidebar-signature-count text-[9px] px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-800 font-semibold">Belum TTD</span>
                                     @endif
                                 </a>
                             </div>
@@ -399,8 +434,8 @@
 
                     {{-- Bottom Section: User Card M3 --}}
                     @auth
-                        <div class="p-3 border-t border-slate-200 bg-slate-50/50 shrink-0">
-                            <div class="p-2.5 rounded-xl bg-white border border-slate-200 flex items-center justify-between gap-2.5 shadow-2xs">
+                        <div class="sidebar-user p-3 border-t border-slate-200 bg-slate-50/50 shrink-0">
+                            <div class="sidebar-user-card p-2.5 rounded-xl bg-white border border-slate-200 flex items-center justify-between gap-2.5 shadow-2xs">
                                 <a
                                     href="{{ route('profile') }}"
                                     wire:navigate
@@ -415,7 +450,7 @@
                                             {{ strtoupper(substr(Auth::user()->name, 0, 1)) }}
                                         @endif
                                     </div>
-                                    <div class="min-w-0">
+                                    <div class="sidebar-label min-w-0">
                                         <p class="text-xs font-bold text-slate-900 group-hover:text-[#1E60D5] truncate leading-tight transition-colors">
                                             {{ Auth::user()->name }}
                                         </p>
@@ -450,16 +485,19 @@
             </aside>
 
             {{-- Main Content Area --}}
-            <div class="flex-1 flex flex-col h-screen min-w-0 overflow-hidden">
+            <div class="flex-1 flex flex-col h-screen min-w-0 overflow-hidden" :inert="sidebarOpen">
                 {{-- Top Bar tetap di atas (pinned) --}}
                 <header class="h-16 shrink-0 bg-white border-b border-slate-200 z-20 flex items-center justify-between px-4 sm:px-6">
                     <div class="flex items-center gap-3">
                         {{-- Hamburger Button --}}
                         <button
                             type="button"
-                            @click="sidebarOpen = true"
-                            class="lg:hidden p-2 rounded-lg text-slate-600 hover:bg-slate-100 focus:outline-hidden transition-colors"
+                            x-ref="sidebarOpenButton"
+                            @click="sidebarOpen = true; $nextTick(() => $refs.sidebarCloseButton.focus())"
+                            class="lg:hidden size-11 inline-flex items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-md-primary transition-colors"
                             aria-label="Buka menu navigasi"
+                            aria-controls="app-sidebar"
+                            :aria-expanded="sidebarOpen"
                         >
                             <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16" />
@@ -471,6 +509,22 @@
                             <img src="{{ asset('images/logo-sigma.svg') }}" alt="SIGMA" class="h-7 w-auto object-contain">
                         </a>
 
+
+                        <button
+                            type="button"
+                            @click="setSidebarCompact(!sidebarCompact)"
+                            class="hidden lg:inline-flex size-11 shrink-0 items-center justify-center rounded-xl text-md-primary hover:bg-md-primary-container focus-visible:outline-2 focus-visible:outline-md-primary transition-colors cursor-pointer"
+                            :aria-label="sidebarCompact ? 'Lebarkan sidebar' : 'Kecilkan sidebar'"
+                            :title="sidebarCompact ? 'Lebarkan sidebar' : 'Kecilkan sidebar'"
+                            aria-controls="app-sidebar"
+                            :aria-expanded="!sidebarCompact"
+                        >
+                            <svg class="size-5" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true">
+                                <rect x="3" y="4" width="18" height="16" rx="2" />
+                                <path d="M9 4v16" />
+                                <path :d="sidebarCompact ? 'm13 9 3 3-3 3' : 'm16 9-3 3 3 3'" />
+                            </svg>
+                        </button>
 
                         {{-- Breadcrumb --}}
                         <nav class="hidden md:flex items-center text-xs font-medium text-slate-500" aria-label="Breadcrumb">

@@ -63,7 +63,7 @@ class PermohonanIndex extends Component
         $this->resetPage();
     }
 
-    public function getStatusBadge(string $status): array
+    public function getStatusBadge(string $status, bool $approvedProvisionally): array
     {
         return match ($status) {
             'draft' => [
@@ -83,7 +83,7 @@ class PermohonanIndex extends Component
                 'class' => 'bg-indigo-50 text-indigo-700 border-indigo-200',
             ],
             'diketahui_kadiv' => [
-                'label' => 'Menunggu Persetujuan Keuangan',
+                'label' => $approvedProvisionally ? 'Disetujui Sementara (Belum Siap Cair)' : 'Menunggu Persetujuan Keuangan',
                 'class' => 'bg-purple-50 text-purple-700 border-purple-200',
             ],
             'disetujui_keuangan' => [

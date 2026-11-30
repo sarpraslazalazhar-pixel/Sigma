@@ -44,7 +44,7 @@
                 </svg>
                 <span>Cetak PDF</span>
             </a>
-            @if ($this->canEditDraft)
+            @if ($this->canEdit)
                 <a
                     href="{{ route('permohonan.edit', $permohonan->id) }}"
                     wire:navigate
@@ -658,7 +658,7 @@
         </div>
     @endif
 
-    {{-- SECTION 6: PERSETUJUAN KEUANGAN (PENETAPAN NOMINAL + 3 TOMBOL AKSI) --}}
+    {{-- SECTION 6: PERSETUJUAN KEUANGAN --}}
     @if ($canProxyFinanceApprove)
         <div class="bg-white rounded-2xl border-2 border-blue-200 p-5 shadow-xs space-y-4">
             <div class="flex items-center justify-between pb-2 border-b border-blue-100">
@@ -667,7 +667,7 @@
                         Persetujuan Keuangan
                     </h2>
                     <p class="text-xs text-slate-600 mt-0.5">
-                        Periksa dan tentukan nominal disetujui per baris rincian, lalu pilih tindakan persetujuan. Dicatat atas nama {{ auth()->user()?->name }}.
+                        Setujui menyimpan nominal sementara. Setujui &amp; Proses memberi persetujuan final dan membuka penerbitan PPD.
                     </p>
                 </div>
                 <span class="inline-flex items-center px-2.5 py-1 rounded-full text-[10px] font-semibold bg-purple-100 text-purple-800">
@@ -785,6 +785,13 @@
                             </button>
                             <button
                                 type="button"
+                                wire:click="openAction('tolak')"
+                                class="min-h-[44px] px-4 py-2.5 rounded-full border border-red-300 bg-white hover:bg-red-50 text-red-700 text-xs font-semibold transition-colors cursor-pointer"
+                            >
+                                Tolak Pengajuan
+                            </button>
+                            <button
+                                type="button"
                                 @click="confirmAndProcess = false; confirmOpen = true"
                                 wire:loading.attr="disabled"
                                 class="min-h-[44px] px-5 py-2.5 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer"
@@ -816,7 +823,7 @@
                             class="bg-white rounded-3xl border border-slate-200 shadow-xl max-w-md w-full p-6 space-y-4"
                         >
                             <div class="flex items-center justify-between pb-2 border-b border-slate-100">
-                                <h3 class="text-base font-bold text-[#0F2F57]" x-text="confirmAndProcess ? 'Konfirmasi Setujui & Proses PPD' : 'Konfirmasi Persetujuan Keuangan'"></h3>
+                                <h3 class="text-base font-bold text-[#0F2F57]" x-text="confirmAndProcess ? 'Konfirmasi Setujui & Proses PPD' : 'Konfirmasi Persetujuan Sementara'"></h3>
                                 <button
                                     type="button"
                                     @click="confirmOpen = false"
@@ -830,6 +837,8 @@
 
                             @include('livewire.partials.approval-read-carefully-warning')
 
+                            <p class="text-xs text-slate-700" x-text="confirmAndProcess ? 'Permohonan siap diproses ke PPD dan tidak bisa ditolak lagi.' : 'Nominal disimpan, tetapi permohonan belum bisa dicairkan dan masih bisa ditolak.'"></p>
+
                             <div class="pt-2 border-t border-slate-100 flex items-center justify-end gap-2.5">
                                 <button
                                     type="button"
@@ -842,9 +851,9 @@
                                     type="button"
                                     @click="confirmOpen = false; if (confirmAndProcess) { $wire.submitKeuanganApprovalAndProcess(); } else { $wire.submitKeuanganApproval(); }"
                                     class="min-h-[42px] px-5 py-2 rounded-full text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer"
-                                    :class="confirmAndProcess ? 'bg-[#1E60D5] hover:bg-[#0F2F57]' : 'bg-emerald-600 hover:bg-emerald-700'"
+                                    :class="confirmAndProcess ? 'bg-[#1E60D5] hover:bg-[#0F2F57]' : 'bg-emerald-700 hover:bg-emerald-800'"
+                                    x-text="confirmAndProcess ? 'Setujui & Proses' : 'Setujui Sementara'"
                                 >
-                                    Ya, Setujui Sekarang
                                 </button>
                             </div>
                         </div>

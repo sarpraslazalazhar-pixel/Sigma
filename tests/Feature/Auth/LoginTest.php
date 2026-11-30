@@ -125,8 +125,7 @@ class LoginTest extends TestCase
     {
         $response = $this->actingAs($this->activeUser)->get('/dashboard');
 
-        $response->assertStatus(200);
-        $response->assertSee('Selamat Datang, Staf TU');
+        $response->assertOk();
         $response->assertSee('Kondisi Anggaran Tahun');
         $response->assertSee('Plafon RAB');
         $response->assertSee('Sisa Tersedia');

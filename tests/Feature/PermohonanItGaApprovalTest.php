@@ -194,7 +194,7 @@ class PermohonanItGaApprovalTest extends TestCase
         Livewire::actingAs($this->financeUser)
             ->test(PermohonanDetail::class, ['id' => $permohonan->id])
             ->set("approvedItemAmounts.{$item->id}", 10000000)
-            ->call('submitKeuanganApproval')
+            ->call('submitKeuanganApprovalAndProcess')
             ->assertHasNoErrors();
 
         $permohonan->refresh();
