@@ -12,11 +12,14 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Storage;
 
 #[Fillable([
     'name',
     'username',
     'email',
+    'avatar_path',
+    'signature_path',
     'password',
     'role',
     'unit_id',
@@ -216,6 +219,11 @@ class User extends Authenticatable
         return $this->hasMany(Ump::class, 'pj_id');
     }
 
+    public function pushSubscriptions(): HasMany
+    {
+        return $this->hasMany(PushSubscription::class, 'user_id');
+    }
+
     public function getNamaLengkapAttribute(): string
     {
         return $this->name;
@@ -341,5 +349,53 @@ class User extends Authenticatable
         $userDivisiId = $this->unit?->getDivisiId();
 
         return $divisionId !== null && $userDivisiId !== null && $userDivisiId === $divisionId;
+    }
+
+    public function hasDigitalSignature(): bool
+    {
+        return ! empty($this->signature_path) && Storage::disk('local')->exists($this->signature_path);
+    }
+
+    public function avatarUrl(): ?string
+    {
+        if (empty($this->avatar_path)) {
+            return null;
+        }
+
+        return route('profile.media', [
+            'user' => $this->id,
+            'type' => 'avatar',
+            'v' => $this->updated_at?->timestamp ?? 0,
+        ]);
+    }
+
+    public function signatureUrl(): ?string
+    {
+        if (empty($this->signature_path)) {
+            return null;
+        }
+
+        return route('profile.media', [
+            'user' => $this->id,
+            'type' => 'signature',
+            'v' => $this->updated_at?->timestamp ?? 0,
+        ]);
+    }
+
+    public function signatureBase64(): ?string
+    {
+        if (empty($this->signature_path) || ! Storage::disk('local')->exists($this->signature_path)) {
+            return null;
+        }
+
+        $bytes = Storage::disk('local')->get($this->signature_path);
+        $ext = strtolower(pathinfo($this->signature_path, PATHINFO_EXTENSION));
+        $mime = match ($ext) {
+            'jpg', 'jpeg' => 'image/jpeg',
+            'webp' => 'image/webp',
+            default => 'image/png',
+        };
+
+        return 'data:'.$mime.';base64,'.base64_encode($bytes);
     }
 }

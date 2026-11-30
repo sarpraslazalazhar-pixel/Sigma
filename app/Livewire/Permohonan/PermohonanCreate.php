@@ -8,6 +8,7 @@ use App\Models\Leveling;
 use App\Models\Permohonan;
 use App\Models\PermohonanItem;
 use App\Models\ProgramUtama;
+use App\Models\Setting;
 use App\Models\SumberDana;
 use App\Models\TahunAnggaran;
 use App\Models\Unit;
@@ -22,12 +23,15 @@ use Illuminate\Support\Str;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
 use Livewire\Component;
+use Livewire\WithFileUploads;
 use RuntimeException;
 
 #[Layout('layouts.app')]
 #[Title('Buat Permohonan Dana: SIGMA LAZ Al-Azhar')]
 class PermohonanCreate extends Component
 {
+    use WithFileUploads;
+
     // Header fields
     public string $program = '';
 
@@ -54,6 +58,9 @@ class PermohonanCreate extends Component
 
     // Multi-row items
     public array $items = [];
+
+    // Lampiran permohonan (opsional, multi-file)
+    public array $lampiranFiles = [];
 
     public function mount(): void
     {
@@ -182,6 +189,8 @@ class PermohonanCreate extends Component
         $user = Auth::user();
         $this->user_id = $user?->id;
         $this->unit_id = $user?->unit_id;
+        $this->kode_anggaran_id = null;
+        $this->catatan_over = '';
     }
 
     public function getApprovalChainPreviewProperty(): ?array
@@ -193,14 +202,16 @@ class PermohonanCreate extends Component
 
         $chain = (new PermohonanWorkflow)->resolveApprovalChain($pemohon, $this->selectedUnit);
 
-        // Jika diajukan TU/Admin atas nama Kadiv Keuangan, tidak auto-approve (butuh konfirmasi Kadiv Keuangan)
-        if ($chain['mode'] === 'kadiv_keuangan' && $pemohon->id !== Auth::id()) {
-            $chain['auto_approve'] = false;
-            $chain['step2'] = [
-                'role_key' => 'kadiv_keuangan',
-                'label' => 'Kepala Divisi Keuangan',
-                'approver' => $pemohon,
+        // Jika diajukan TU/Admin atas nama Kadiv Keuangan atau melewati tahap TU (non-TU), tidak auto-approve
+        if ($chain['mode'] === 'kadiv_keuangan' && ($pemohon->id !== Auth::id() || ! $this->isTu)) {
+            $keuStep = [
+                'role_key' => 'keuangan',
+                'label' => 'Keuangan',
+                'approver' => (new PermohonanWorkflow)->getKeuanganApprover($pemohon->id) ?? $pemohon,
             ];
+            $chain['auto_approve'] = false;
+            $chain['step2'] = $keuStep;
+            $chain['final_step'] = $keuStep;
         }
 
         return $chain;
@@ -262,6 +273,12 @@ class PermohonanCreate extends Component
 
     public function updatedKodeAnggaranId(?int $value): void
     {
+        if (! $this->isTu) {
+            $this->kode_anggaran_id = null;
+
+            return;
+        }
+
         if ($value) {
             $kode = KodeAnggaran::find($value);
             if ($kode) {
@@ -362,6 +379,23 @@ class PermohonanCreate extends Component
         return Leveling::where('urutan', 1)->first();
     }
 
+    public function removeLampiranFile(int $index): void
+    {
+        if (isset($this->lampiranFiles[$index])) {
+            unset($this->lampiranFiles[$index]);
+            $this->lampiranFiles = array_values($this->lampiranFiles);
+        }
+    }
+
+    private function formatMaxKbLabel(int $maxKb): string
+    {
+        if ($maxKb % 1024 === 0) {
+            return ($maxKb / 1024).' MB';
+        }
+
+        return number_format($maxKb / 1024, 1, ',', '.').' MB';
+    }
+
     protected function validateForm(): void
     {
         if ($this->atasNamaUser?->unit_id) {
@@ -383,6 +417,8 @@ class PermohonanCreate extends Component
 
         $sumberDana = SumberDana::find($this->sumber_dana_id);
         $needsAsnaf = $sumberDana && $sumberDana->butuh_asnaf;
+        $maxKb = max(100, (int) (Setting::get('lampiran.max_kb', 5120) ?: 5120));
+        $maxMbLabel = $this->formatMaxKbLabel($maxKb);
 
         $rules = [
             'nama_kegiatan' => ['required', 'string', 'max:255'],
@@ -390,7 +426,19 @@ class PermohonanCreate extends Component
             'tgl_mulai' => ['required', 'date'],
             'tgl_selesai' => ['nullable', 'date', 'after_or_equal:tgl_mulai'],
             'sumber_dana_id' => ['required', 'exists:sumber_dana,id'],
-            'kode_anggaran_id' => [
+            'items' => ['required', 'array', 'min:1'],
+            'items.*.uraian' => ['required', 'string', 'max:255'],
+            'items.*.jumlah_diminta' => ['required', 'integer', 'min:1'],
+            'lampiranFiles' => ['nullable', 'array', 'max:10'],
+            'lampiranFiles.*' => ['file', 'mimes:pdf,jpg,jpeg,png,webp', "max:{$maxKb}"],
+        ];
+
+        if ($needsAsnaf) {
+            $rules['items.*.asnaf_id'] = ['required', 'exists:asnaf,id'];
+        }
+
+        if ($this->isTu) {
+            $rules['kode_anggaran_id'] = [
                 'required',
                 'exists:kode_anggaran,id',
                 function (string $attribute, mixed $value, \Closure $fail): void {
@@ -399,17 +447,8 @@ class PermohonanCreate extends Component
                         $fail('Pengajuan permohonan dana hanya dapat dilakukan pada tahun anggaran aktif.');
                     }
                 },
-            ],
-            'items' => ['required', 'array', 'min:1'],
-            'items.*.uraian' => ['required', 'string', 'max:255'],
-            'items.*.jumlah_diminta' => ['required', 'integer', 'min:1'],
-        ];
+            ];
 
-        if ($needsAsnaf) {
-            $rules['items.*.asnaf_id'] = ['required', 'exists:asnaf,id'];
-        }
-
-        if ($this->isTu) {
             $rules['user_id'] = [
                 'required',
                 'exists:users,id',
@@ -421,14 +460,15 @@ class PermohonanCreate extends Component
                     }
                 },
             ];
-        }
 
-        if ($this->isOverBudget) {
-            $rules['catatan_over'] = ['required', 'string', 'min:10'];
+            if ($this->isOverBudget) {
+                $rules['catatan_over'] = ['required', 'string', 'min:10'];
+            }
         }
 
         $messages = [
             'unit_id.required' => 'Unit / Divisi pengaju wajib diisi.',
+            'kode_anggaran_id.required' => 'Pos Anggaran wajib dipilih.',
             'items.*.uraian.required' => 'Uraian rincian wajib diisi.',
             'items.*.jumlah_diminta.required' => 'Nominal rincian wajib diisi.',
             'items.*.jumlah_diminta.min' => 'Nominal rincian minimal Rp 1.',
@@ -436,6 +476,10 @@ class PermohonanCreate extends Component
             'user_id.required' => 'Pejabat pemohon wajib dipilih.',
             'catatan_over.required' => 'Catatan over budget wajib diisi karena total pengajuan melebihi sisa plafon.',
             'catatan_over.min' => 'Catatan over budget minimal 10 karakter.',
+            'lampiranFiles.max' => 'Maksimal 10 berkas lampiran dalam satu pengajuan.',
+            'lampiranFiles.*.file' => 'Berkas lampiran tidak valid.',
+            'lampiranFiles.*.mimes' => 'Lampiran harus berformat PDF, JPG, PNG, atau WEBP.',
+            'lampiranFiles.*.max' => "Ukuran berkas lampiran maksimal {$maxMbLabel}.",
         ];
         $this->validate($rules, $messages);
     }
@@ -445,7 +489,12 @@ class PermohonanCreate extends Component
         $this->enforceSubmitterIntegrity();
         $this->validateForm();
 
-        $permohonan = DB::transaction(function () {
+        $workflow = new PermohonanWorkflow;
+        $permohonan = DB::transaction(function () use ($workflow) {
+            $programName = $this->kode_anggaran_id
+                ? (KodeAnggaran::find($this->kode_anggaran_id)?->nama ?: $this->program)
+                : (trim($this->program) !== '' ? $this->program : $this->nama_kegiatan);
+
             $p = Permohonan::create([
                 'no_pengajuan' => 'DRAFT-'.strtoupper(Str::random(10)),
                 'unit_id' => $this->unit_id,
@@ -453,14 +502,14 @@ class PermohonanCreate extends Component
                 'user_id' => $this->user_id ?: Auth::id(),
                 'pengusul_id' => Auth::id(),
                 'kode_anggaran_id' => $this->kode_anggaran_id,
-                'program' => KodeAnggaran::find($this->kode_anggaran_id)?->nama ?: $this->program,
+                'program' => $programName,
                 'nama_kegiatan' => $this->nama_kegiatan,
                 'tgl_mulai' => $this->tgl_mulai,
                 'tgl_selesai' => $this->tgl_selesai ?: null,
                 'sumber_dana_id' => $this->sumber_dana_id,
                 'status' => 'draft',
                 'total_diminta' => $this->totalDiminta,
-                'catatan_over' => $this->isOverBudget ? $this->catatan_over : null,
+                'catatan_over' => $this->isTu && $this->isOverBudget ? $this->catatan_over : null,
             ]);
 
             foreach ($this->items as $item) {
@@ -471,6 +520,10 @@ class PermohonanCreate extends Component
                     'program_utama_id' => $item['program_utama_id'] ?: null,
                     'jumlah_diminta' => (int) $item['jumlah_diminta'],
                 ]);
+            }
+
+            foreach ($this->lampiranFiles as $file) {
+                $workflow->simpanLampiranPermohonan($p, Auth::user(), $file);
             }
 
             (new AuditLogger)->log('permohonan.created_draft', $p, null, $p->toArray());
@@ -510,6 +563,11 @@ class PermohonanCreate extends Component
 
         try {
             $permohonan = DB::transaction(function () {
+                $workflow = new PermohonanWorkflow;
+                $programName = $this->kode_anggaran_id
+                    ? (KodeAnggaran::find($this->kode_anggaran_id)?->nama ?: $this->program)
+                    : (trim($this->program) !== '' ? $this->program : $this->nama_kegiatan);
+
                 $p = Permohonan::create([
                     'no_pengajuan' => 'DRAFT-'.strtoupper(Str::random(10)),
                     'unit_id' => $this->unit_id,
@@ -517,14 +575,14 @@ class PermohonanCreate extends Component
                     'user_id' => $this->user_id ?: Auth::id(),
                     'pengusul_id' => Auth::id(),
                     'kode_anggaran_id' => $this->kode_anggaran_id,
-                    'program' => KodeAnggaran::find($this->kode_anggaran_id)?->nama ?: $this->program,
+                    'program' => $programName,
                     'nama_kegiatan' => $this->nama_kegiatan,
                     'tgl_mulai' => $this->tgl_mulai,
                     'tgl_selesai' => $this->tgl_selesai ?: null,
                     'sumber_dana_id' => $this->sumber_dana_id,
                     'status' => 'draft',
                     'total_diminta' => $this->totalDiminta,
-                    'catatan_over' => $this->isOverBudget ? $this->catatan_over : null,
+                    'catatan_over' => $this->isTu && $this->isOverBudget ? $this->catatan_over : null,
                 ]);
 
                 foreach ($this->items as $item) {
@@ -537,9 +595,11 @@ class PermohonanCreate extends Component
                     ]);
                 }
 
-                // Submit langsung melalui workflow
-                $workflow = new PermohonanWorkflow;
+                foreach ($this->lampiranFiles as $file) {
+                    $workflow->simpanLampiranPermohonan($p, Auth::user(), $file);
+                }
 
+                // Submit langsung melalui workflow
                 return $workflow->submit($p);
             });
         } catch (RuntimeException $e) {
@@ -548,9 +608,11 @@ class PermohonanCreate extends Component
             return;
         }
 
-        $msg = $permohonan->status === 'disetujui_keuangan'
-            ? "Permohonan dana {$permohonan->no_pengajuan} berhasil diajukan dan langsung disetujui."
-            : "Permohonan dana {$permohonan->no_pengajuan} berhasil diajukan untuk proses persetujuan.";
+        $msg = match ($permohonan->status) {
+            'disetujui_keuangan' => "Permohonan dana {$permohonan->no_pengajuan} berhasil diajukan dan langsung disetujui.",
+            'menunggu_tu' => "Permohonan dana {$permohonan->no_pengajuan} berhasil diajukan dan diteruskan ke Petugas TU untuk penetapan Pos Anggaran.",
+            default => "Permohonan dana {$permohonan->no_pengajuan} berhasil diajukan untuk proses persetujuan.",
+        };
         session()->flash('success', $msg);
         $this->redirect(route('permohonan.detail', $permohonan->id), navigate: true);
     }
@@ -609,6 +671,8 @@ class PermohonanCreate extends Component
                 ];
             });
 
+        $maxKb = max(100, (int) (Setting::get('lampiran.max_kb', 5120) ?: 5120));
+
         return view('livewire.permohonan.permohonan-create', [
             'programs' => $programs,
             'units' => $units,
@@ -623,6 +687,7 @@ class PermohonanCreate extends Component
             'isTu' => $this->isTu,
             'creatorCandidates' => $creatorCandidates,
             'approvalChainPreview' => $this->approvalChainPreview,
+            'maxLampiranLabel' => $this->formatMaxKbLabel($maxKb),
         ]);
     }
 }

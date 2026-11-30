@@ -3,9 +3,11 @@
     <head>
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <meta name="csrf-token" content="{{ csrf_token() }}">
         <meta name="theme-color" content="#0F2F57">
 
         <title>{{ $title ?? 'SIGMA: LAZ Al-Azhar' }}</title>
+        <link rel="manifest" href="{{ asset('manifest.webmanifest') }}">
         <link rel="icon" type="image/svg+xml" href="{{ asset('favicon.svg') }}">
         <link rel="alternate icon" href="{{ asset('favicon.ico') }}">
         <link rel="apple-touch-icon" href="{{ asset('favicon.png') }}">
@@ -13,7 +15,26 @@
         @vite(['resources/css/app.css', 'resources/js/app.js'])
         @livewireStyles
     </head>
-    <body class="min-h-full font-sans antialiased text-slate-800 bg-slate-50 selection:bg-blue-600 selection:text-white" x-data="{ sidebarOpen: false }">
+    @php
+        $pendingActions = Auth::check()
+            ? app(\App\Services\PendingActionCounter::class)->forUser(Auth::user())
+            : ['permohonan' => 0, 'verifikasi_keuangan' => 0, 'ump' => 0, 'pending_signatures' => 0, 'total' => 0];
+        $initialBadgeCount = Auth::check()
+            ? max($pendingActions['total'], Auth::user()->unreadNotifications()->count())
+            : 0;
+        $pendingActionRoute = match (true) {
+            $pendingActions['verifikasi_keuangan'] > 0 && \Illuminate\Support\Facades\Gate::allows('verifikasi-keuangan') => route('keuangan.verifikasi'),
+            $pendingActions['permohonan'] > 0 => route('permohonan.index'),
+            $pendingActions['ump'] > 0 => route('ump.index'),
+            default => route('profile'),
+        };
+    @endphp
+    <body
+        data-sigma-auth="{{ Auth::check() ? '1' : '0' }}"
+        data-sigma-badge="{{ $initialBadgeCount }}"
+        class="min-h-full font-sans antialiased text-slate-800 bg-slate-50 selection:bg-blue-600 selection:text-white"
+        x-data="{ sidebarOpen: false }"
+    >
         {{-- Material Design 3 Top Linear Progress Bar saat aksi Livewire --}}
         <div
             x-data="{
@@ -161,13 +182,42 @@
                                     href="{{ route('permohonan.index') }}"
                                     wire:navigate
                                     @click="sidebarOpen = false"
-                                    class="{{ request()->routeIs('permohonan.*') ? 'bg-[#DCE5F6] text-[#001B3E] font-semibold' : 'text-slate-700 hover:bg-slate-100 hover:text-slate-900' }} rounded-xl flex items-center gap-3 px-3.5 py-2.5 text-sm transition-colors"
+                                    class="{{ request()->routeIs('permohonan.*') ? 'bg-[#DCE5F6] text-[#001B3E] font-semibold' : 'text-slate-700 hover:bg-slate-100 hover:text-slate-900' }} rounded-xl flex items-center justify-between gap-2 px-3.5 py-2.5 text-sm transition-colors"
                                 >
-                                    <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-                                    </svg>
-                                    <span class="truncate">Permohonan Dana</span>
+                                    <span class="flex items-center gap-3 truncate">
+                                        <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                                        </svg>
+                                        <span class="truncate">Permohonan Dana</span>
+                                    </span>
+                                    @if ($pendingActions['permohonan'] > 0)
+                                        <span class="bg-rose-600 text-white text-[10px] font-bold rounded-full min-w-5 h-5 px-1.5 inline-flex items-center justify-center shrink-0">
+                                            {{ $pendingActions['permohonan'] > 99 ? '99+' : $pendingActions['permohonan'] }}
+                                        </span>
+                                    @endif
                                 </a>
+
+                                {{-- Verifikasi Keuangan --}}
+                                @can('verifikasi-keuangan')
+                                    <a
+                                        href="{{ route('keuangan.verifikasi') }}"
+                                        wire:navigate
+                                        @click="sidebarOpen = false"
+                                        class="{{ request()->routeIs('keuangan.verifikasi') ? 'bg-[#DCE5F6] text-[#001B3E] font-semibold' : 'text-slate-700 hover:bg-slate-100 hover:text-slate-900' }} rounded-xl flex items-center justify-between gap-2 px-3.5 py-2.5 text-sm transition-colors"
+                                    >
+                                        <span class="flex items-center gap-3 truncate">
+                                            <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
+                                            </svg>
+                                            <span class="truncate">Verifikasi Keuangan</span>
+                                        </span>
+                                        @if ($pendingActions['verifikasi_keuangan'] > 0)
+                                            <span class="bg-rose-600 text-white text-[10px] font-bold rounded-full min-w-5 h-5 px-1.5 inline-flex items-center justify-center shrink-0">
+                                                {{ $pendingActions['verifikasi_keuangan'] > 99 ? '99+' : $pendingActions['verifikasi_keuangan'] }}
+                                            </span>
+                                        @endif
+                                    </a>
+                                @endcan
 
                                 {{-- Pencairan PPD --}}
                                 <a
@@ -186,30 +236,20 @@
                                     href="{{ route('ump.index') }}"
                                     wire:navigate
                                     @click="sidebarOpen = false"
-                                    class="{{ request()->routeIs('ump.*') ? 'bg-[#DCE5F6] text-[#001B3E] font-semibold' : 'text-slate-700 hover:bg-slate-100 hover:text-slate-900' }} rounded-xl flex items-center gap-3 px-3.5 py-2.5 text-sm transition-colors"
+                                    class="{{ request()->routeIs('ump.*') ? 'bg-[#DCE5F6] text-[#001B3E] font-semibold' : 'text-slate-700 hover:bg-slate-100 hover:text-slate-900' }} rounded-xl flex items-center justify-between gap-2 px-3.5 py-2.5 text-sm transition-colors"
                                 >
-                                    <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01" />
-                                    </svg>
-                                    <span class="truncate">Laporan</span>
-                                </a>
-
-                                {{-- Verifikasi Keuangan --}}
-                                @can('verifikasi-keuangan')
-                                    <a
-                                        href="{{ route('keuangan.verifikasi') }}"
-                                        wire:navigate
-                                        @click="sidebarOpen = false"
-                                        class="{{ request()->routeIs('keuangan.verifikasi') ? 'bg-[#DCE5F6] text-[#001B3E] font-semibold' : 'text-slate-700 hover:bg-slate-100 hover:text-slate-900' }} rounded-xl flex items-center px-3.5 py-2.5 text-sm transition-colors"
-                                    >
-                                        <span class="flex items-center gap-3 truncate">
-                                            <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
-                                            </svg>
-                                            <span class="truncate">Verifikasi Keuangan</span>
+                                    <span class="flex items-center gap-3 truncate">
+                                        <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01" />
+                                        </svg>
+                                        <span class="truncate">Laporan</span>
+                                    </span>
+                                    @if ($pendingActions['ump'] > 0)
+                                        <span class="bg-rose-600 text-white text-[10px] font-bold rounded-full min-w-5 h-5 px-1.5 inline-flex items-center justify-center shrink-0">
+                                            {{ $pendingActions['ump'] > 99 ? '99+' : $pendingActions['ump'] }}
                                         </span>
-                                    </a>
-                                @endcan
+                                    @endif
+                                </a>
                                 {{-- Monitoring & Laporan Submenu --}}
                                 <div x-data="{ open: {{ request()->routeIs('laporan.*') ? 'true' : 'false' }} }" class="space-y-1">
                                     <button
@@ -335,6 +375,24 @@
                                         <span class="text-[9px] px-1.5 py-0.5 rounded-full {{ request()->routeIs('master.pengaturan') ? 'bg-blue-200 text-[#001B3E]' : 'bg-slate-100 text-slate-500' }} font-semibold">Admin</span>
                                     </a>
                                 @endcan
+                                <a
+                                    href="{{ route('profile') }}"
+                                    wire:navigate
+                                    @click="sidebarOpen = false"
+                                    class="{{ request()->routeIs('profile') ? 'bg-[#DCE5F6] text-[#001B3E] font-semibold' : 'text-slate-700 hover:bg-slate-100 hover:text-slate-900' }} rounded-xl flex items-center justify-between px-3.5 py-2.5 text-sm transition-colors"
+                                >
+                                    <span class="flex items-center gap-3 truncate">
+                                        <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
+                                        </svg>
+                                        <span class="truncate">Profil &amp; Tanda Tangan</span>
+                                    </span>
+                                    @if ($pendingActions['pending_signatures'] > 0)
+                                        <span class="text-[10px] px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-200 font-bold shrink-0">{{ $pendingActions['pending_signatures'] }} TTD</span>
+                                    @elseif (Auth::check() && ! Auth::user()->hasDigitalSignature())
+                                        <span class="text-[9px] px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-800 font-semibold">Belum TTD</span>
+                                    @endif
+                                </a>
                             </div>
                         </div>
                     </nav>
@@ -343,12 +401,22 @@
                     @auth
                         <div class="p-3 border-t border-slate-200 bg-slate-50/50 shrink-0">
                             <div class="p-2.5 rounded-xl bg-white border border-slate-200 flex items-center justify-between gap-2.5 shadow-2xs">
-                                <div class="flex items-center gap-2.5 min-w-0">
-                                    <div class="w-9 h-9 rounded-full bg-[#0F2F57] text-white flex items-center justify-center text-xs font-bold shrink-0">
-                                        {{ strtoupper(substr(Auth::user()->name, 0, 1)) }}
+                                <a
+                                    href="{{ route('profile') }}"
+                                    wire:navigate
+                                    @click="sidebarOpen = false"
+                                    title="Buka Profil &amp; Tanda Tangan Digital"
+                                    class="flex items-center gap-2.5 min-w-0 flex-1 group"
+                                >
+                                    <div class="w-9 h-9 rounded-full bg-[#0F2F57] text-white flex items-center justify-center text-xs font-bold shrink-0 overflow-hidden border border-slate-200">
+                                        @if (Auth::user()->avatarUrl())
+                                            <img src="{{ Auth::user()->avatarUrl() }}" alt="{{ Auth::user()->name }}" class="w-full h-full object-cover">
+                                        @else
+                                            {{ strtoupper(substr(Auth::user()->name, 0, 1)) }}
+                                        @endif
                                     </div>
                                     <div class="min-w-0">
-                                        <p class="text-xs font-bold text-slate-900 truncate leading-tight">
+                                        <p class="text-xs font-bold text-slate-900 group-hover:text-[#1E60D5] truncate leading-tight transition-colors">
                                             {{ Auth::user()->name }}
                                         </p>
                                         <p class="text-[11px] text-slate-500 truncate leading-tight mt-0.5">
@@ -360,7 +428,7 @@
                                             </span>
                                         @endif
                                     </div>
-                                </div>
+                                </a>
 
                                 {{-- Logout Button --}}
                                 <form method="POST" action="{{ route('logout') }}" class="shrink-0">
@@ -429,6 +497,8 @@
                                     Pengaturan
                                 @elseif (request()->routeIs('master.users'))
                                     Pengaturan
+                                @elseif (request()->routeIs('profile'))
+                                    Akun
                                 @else
                                     SIGMA
                                 @endif
@@ -450,7 +520,7 @@
                                 @elseif (request()->routeIs('ump.*'))
                                     Laporan Penggunaan Dana
                                 @elseif (request()->routeIs('keuangan.verifikasi'))
-                                    Pemeriksaan Kelengkapan Laporan
+                                    Persetujuan Permohonan &amp; Verifikasi Laporan
                                 @elseif (request()->routeIs('laporan.pengeluaran-bulanan'))
                                     Pengeluaran Bulanan
                                 @elseif (request()->routeIs('laporan.monitoring'))
@@ -463,6 +533,8 @@
                                     Konfigurasi Sistem
                                 @elseif (request()->routeIs('master.users'))
                                     Pengguna & Leveling
+                                @elseif (request()->routeIs('profile'))
+                                    Profil &amp; Tanda Tangan Digital
                                 @else
                                     Al-Azhar
                                 @endif
@@ -472,6 +544,17 @@
 
                     {{-- Status Chips & Notifications --}}
                     <div class="flex items-center gap-2 sm:gap-3">
+                        @if ($pendingActions['total'] > 0)
+                            <a
+                                href="{{ $pendingActionRoute }}"
+                                wire:navigate
+                                class="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-full bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-semibold transition-colors shrink-0"
+                                title="Lihat pengajuan yang perlu ditindaklanjuti"
+                            >
+                                <span class="w-2 h-2 rounded-full bg-rose-600 animate-pulse shrink-0"></span>
+                                <span>{{ $pendingActions['total'] }} <span class="hidden sm:inline">Perlu Tindak Lanjut</span></span>
+                            </a>
+                        @endif
                         <livewire:components.year-switcher />
                         <livewire:components.notification-bell />
                     </div>
@@ -479,6 +562,74 @@
 
                 {{-- Scroll Container Mandiri untuk Halaman Konten --}}
                 <div class="flex-1 overflow-y-auto flex flex-col">
+                    @auth
+                        <div
+                            x-data="{
+                                push: window.SigmaPush ? window.SigmaPush.getState() : {
+                                    initialized: false,
+                                    supported: false,
+                                    secureContext: false,
+                                    serverEnabled: false,
+                                    permission: 'default',
+                                    subscribed: false,
+                                    bannerDismissed: true,
+                                    busy: false,
+                                },
+                                shouldShow() {
+                                    return this.push.initialized
+                                        && this.push.supported
+                                        && this.push.secureContext
+                                        && this.push.serverEnabled
+                                        && this.push.permission === 'default'
+                                        && !this.push.subscribed
+                                        && !this.push.bannerDismissed;
+                                }
+                            }"
+                            x-init="if (window.SigmaPush) { push = window.SigmaPush.getState(); }"
+                            @sigma-push-state.window="push = $event.detail"
+                            x-show="shouldShow()"
+                            x-cloak
+                            class="px-6 sm:px-8 pt-5 max-w-7xl w-full mx-auto"
+                        >
+                            <div class="rounded-2xl bg-blue-50/90 border border-blue-200 px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-2xs">
+                                <div class="flex items-start gap-3">
+                                    <span class="w-9 h-9 rounded-xl bg-[#0F2F57] text-white flex items-center justify-center shrink-0">
+                                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
+                                        </svg>
+                                    </span>
+                                    <div>
+                                        <p class="text-xs font-bold text-[#0F2F57]">
+                                            Aktifkan Notifikasi Pengingat Pengajuan
+                                        </p>
+                                        <p class="text-[11px] text-slate-600 mt-0.5">
+                                            Dapatkan pemberitahuan instan saat ada pengajuan dana, verifikasi keuangan, laporan, atau tanda tangan digital yang menunggu tindakan Anda — meski tab SIGMA sedang ditutup.
+                                        </p>
+                                    </div>
+                                </div>
+
+                                <div class="flex items-center gap-2 shrink-0 self-end sm:self-center">
+                                    <button
+                                        type="button"
+                                        @click="window.SigmaPush?.dismissBanner()"
+                                        :disabled="push.busy"
+                                        class="px-3.5 py-2 rounded-full border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 text-xs font-semibold transition-colors cursor-pointer"
+                                    >
+                                        Nanti Saja
+                                    </button>
+                                    <button
+                                        type="button"
+                                        @click="window.SigmaPush?.enable()"
+                                        :disabled="push.busy"
+                                        class="px-4 py-2 rounded-full bg-[#1E60D5] hover:bg-[#0F2F57] text-white text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
+                                    >
+                                        Aktifkan Notifikasi
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    @endauth
+
                     <main class="p-6 sm:p-8 flex-1 max-w-7xl w-full mx-auto">
                         {{ $slot }}
                     </main>
@@ -584,5 +735,27 @@
         </div>
 
         @livewireScripts
+        @auth
+            <script>
+                (function () {
+                    const syncInitialBadge = () => {
+                        const raw = document.body?.dataset?.sigmaBadge ?? '{{ $initialBadgeCount }}';
+                        const count = Number.parseInt(raw, 10) || 0;
+                        window.SigmaPush?.updateBadges(count);
+                    };
+
+                    if (document.readyState === 'loading') {
+                        document.addEventListener('DOMContentLoaded', syncInitialBadge, { once: true });
+                    } else {
+                        syncInitialBadge();
+                    }
+
+                    if (!window.__sigmaBadgeNavListenerBound) {
+                        window.__sigmaBadgeNavListenerBound = true;
+                        document.addEventListener('livewire:navigated', syncInitialBadge);
+                    }
+                })();
+            </script>
+        @endauth
     </body>
 </html>

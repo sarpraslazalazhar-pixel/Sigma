@@ -16,7 +16,9 @@ use App\Services\PermohonanWorkflow;
 use Database\Seeders\MasterDataSeeder;
 use Database\Seeders\UserSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Storage;
 use RuntimeException;
 use Tests\TestCase;
 
@@ -359,7 +361,7 @@ class PermohonanWorkflowTest extends TestCase
         $this->assertEquals('diajukan', $permohonan->fresh()->status);
 
         $workflow->approve($permohonan, $this->managerUser, ['catatan' => 'Disetujui Manajer Unit']);
-        $this->assertEquals('diketahui_kadiv', $permohonan->fresh()->status);
+        $this->assertEquals('menunggu_kadiv', $permohonan->fresh()->status);
     }
 
     public function test_between_2_and_10_million_rejected_for_supervisor_but_approved_by_kadiv(): void
@@ -465,9 +467,11 @@ class PermohonanWorkflowTest extends TestCase
         $workflow->approve($permohonan, $this->kadivUser);
         $workflow->approve($permohonan, $this->financeUser, ['items' => [$item->id => 5000000]]);
         // Pencairan PPD: PJ otomatis Manajer unit
+        Storage::fake('local');
         $pencairan = $workflow->cairkan($permohonan, $this->financeUser, [
             'no_ppd' => 'PPD/2026/TEST-PJ',
             'tgl_cair' => now()->toDateString(),
+            'bukti_transfer' => UploadedFile::fake()->create('bukti-tf.pdf', 100, 'application/pdf'),
         ]);
 
         $ump = Ump::where('pencairan_id', $pencairan->id)->firstOrFail();
@@ -551,22 +555,33 @@ class PermohonanWorkflowTest extends TestCase
         $this->assertEquals('diajukan', $permohonan->fresh()->status);
         $this->assertEquals($this->managerUser->id, $permohonan->fresh()->atasan_id);
 
-        // Step 1: Manajer Unit menyetujui
+        // Step 1: Manajer Unit menyetujui -> status menunggu_kadiv
         $workflow->approve($permohonan, $this->managerUser, ['catatan' => 'Disetujui Manajer Unit']);
-        $this->assertEquals('diketahui_kadiv', $permohonan->fresh()->status);
+        $this->assertEquals('menunggu_kadiv', $permohonan->fresh()->status);
 
-        // Kadiv Keuangan tidak boleh mengambil alih persetujuan akhir rantai Supervisor divisi lain
+        // Keuangan tidak boleh melewati pemeriksaan Kepala Divisi pada tahap menunggu_kadiv
         try {
             $workflow->approve($permohonan, $this->financeUser);
-            $this->fail('Kadiv Keuangan seharusnya tidak berwenang pada tahap akhir Supervisor divisi lain.');
+            $this->fail('Keuangan seharusnya tidak berwenang pada tahap pemeriksaan Kadiv.');
         } catch (RuntimeException $e) {
             $this->assertStringContainsString('tidak berwenang', $e->getMessage());
         }
 
-        // Step 2: Kadiv Divisi menyetujui tahap akhir (boleh menyesuaikan nominal per item)
+        // Step 2: Kepala Divisi menyetujui pemeriksaan (tanpa menetapkan nominal disetujui per item)
         $workflow->approve($permohonan, $this->kadivUser, [
+            'items' => [$item->id => 1250000], // Harus diabaikan pada tahap Kadiv
+            'catatan' => 'Diperiksa Kepala Divisi',
+        ]);
+        $afterKadiv = $permohonan->fresh();
+        $this->assertEquals('diketahui_kadiv', $afterKadiv->status);
+        $this->assertNull($afterKadiv->total_disetujui);
+        $this->assertNull($item->fresh()->jumlah_disetujui);
+
+        // Step 3: Keuangan menyetujui tahap akhir dan menetapkan nominal disetujui per item
+        $managerKeu = User::where('username', 'rochadi.kohar')->firstOrFail();
+        $workflow->approve($afterKadiv, $managerKeu, [
             'items' => [$item->id => 1250000],
-            'catatan' => 'Disetujui Kadiv Divisi',
+            'catatan' => 'Disetujui Keuangan',
         ]);
         $approved = $permohonan->fresh();
         $this->assertEquals('disetujui_keuangan', $approved->status);
@@ -897,10 +912,14 @@ class PermohonanWorkflowTest extends TestCase
         $this->assertTrue($workflow->canUserApprove($this->managerUser, $reloaded));
 
         $step1Done = $workflow->approve($reloaded, $this->managerUser);
-        $this->assertEquals('diketahui_kadiv', $step1Done->status);
+        $this->assertEquals('menunggu_kadiv', $step1Done->status);
         $this->assertTrue($workflow->canUserApprove($this->kadivUser, $step1Done));
 
-        $finalDone = $workflow->approve($step1Done, $this->kadivUser);
+        $step2Done = $workflow->approve($step1Done, $this->kadivUser);
+        $this->assertEquals('diketahui_kadiv', $step2Done->status);
+
+        $otherKeuangan = User::where('username', 'rochadi.kohar')->firstOrFail();
+        $finalDone = $workflow->approve($step2Done, $otherKeuangan);
         $this->assertEquals('disetujui_keuangan', $finalDone->status);
     }
 
@@ -1027,16 +1046,22 @@ class PermohonanWorkflowTest extends TestCase
 
         $this->actingAs($this->staffUser);
         $step1Done = $workflow->approve($submitted, $this->staffUser);
-        $this->assertEquals('diketahui_kadiv', $step1Done->status);
+        $this->assertEquals('menunggu_kadiv', $step1Done->status);
 
         $this->assertTrue($workflow->canUserApprove($this->staffUser, $step1Done));
-        $this->assertTrue(Gate::forUser($this->staffUser)->allows('approveKeuangan', $step1Done));
+        $this->assertTrue(Gate::forUser($this->staffUser)->allows('approveKadiv', $step1Done));
 
-        $finalDone = $workflow->approve($step1Done, $this->staffUser);
+        $step2Done = $workflow->approve($step1Done, $this->staffUser);
+        $this->assertEquals('diketahui_kadiv', $step2Done->status);
+
+        $this->assertTrue($workflow->canUserApprove($this->staffUser, $step2Done));
+        $this->assertTrue(Gate::forUser($this->staffUser)->allows('approveKeuangan', $step2Done));
+
+        $finalDone = $workflow->approve($step2Done, $this->staffUser);
         $this->assertEquals('disetujui_keuangan', $finalDone->status);
         $this->assertEquals(1000000, $finalDone->total_disetujui);
 
-        foreach (['kadiv', 'keuangan'] as $tahap) {
+        foreach (['atasan', 'kadiv', 'keuangan'] as $tahap) {
             $this->assertDatabaseHas('approvals', [
                 'approvable_type' => Permohonan::class,
                 'approvable_id' => $finalDone->id,
@@ -1146,13 +1171,110 @@ class PermohonanWorkflowTest extends TestCase
 
         // Kedua dokumen legacy menyelesaikan rantai persetujuan sesuai jabatan pemohon
         $spvStep1 = $workflow->approve($legacySpv, $this->managerUser);
-        $this->assertEquals('diketahui_kadiv', $spvStep1->status);
-        $spvFinal = $workflow->approve($spvStep1, $this->kadivUser);
+        $this->assertEquals('menunggu_kadiv', $spvStep1->status);
+        $spvStep2 = $workflow->approve($spvStep1, $this->kadivUser);
+        $this->assertEquals('diketahui_kadiv', $spvStep2->status);
+        $spvFinal = $workflow->approve($spvStep2, $this->financeUser);
         $this->assertEquals('disetujui_keuangan', $spvFinal->status);
 
         $mgrStep1 = $workflow->approve($legacyMgr, $this->kadivUser);
         $this->assertEquals('diketahui_kadiv', $mgrStep1->status);
         $mgrFinal = $workflow->approve($mgrStep1, $this->financeUser);
         $this->assertEquals('disetujui_keuangan', $mgrFinal->status);
+    }
+
+    public function test_non_tu_submission_without_pos_routes_to_menunggu_tu_and_tu_assigns_budget(): void
+    {
+        $workflow = new PermohonanWorkflow;
+
+        // 1. Supervisor mengajukan tanpa kode_anggaran_id -> masuk menunggu_tu
+        $pmh = Permohonan::create([
+            'no_pengajuan' => '',
+            'unit_id' => $this->unitKlm->id,
+            'user_id' => $this->supervisorUser->id,
+            'pengusul_id' => $this->supervisorUser->id,
+            'kode_anggaran_id' => null,
+            'program' => 'Konsumsi Rapat Bulanan',
+            'nama_kegiatan' => 'Konsumsi Rapat Non TU',
+            'tgl_mulai' => now()->toDateString(),
+            'sumber_dana_id' => $this->sumberDana->id,
+            'status' => 'draft',
+        ]);
+        PermohonanItem::create([
+            'permohonan_id' => $pmh->id,
+            'uraian' => 'Snack',
+            'jumlah_diminta' => 1000000,
+        ]);
+
+        $this->actingAs($this->supervisorUser);
+        $submitted = $workflow->submit($pmh);
+        $this->assertEquals('menunggu_tu', $submitted->status);
+        $this->assertNull($submitted->kode_anggaran_id);
+        $this->assertNotEmpty($submitted->no_pengajuan);
+        $this->assertDatabaseHas('notifications', [
+            'notifiable_id' => $this->staffUser->id,
+            'type' => 'dokumen_menunggu_tindakan',
+        ]);
+
+        // User non-TU tidak boleh menetapkan Pos Anggaran
+        try {
+            $workflow->assignBudgetByTu($submitted, $this->managerUser, $this->leafNode->id);
+            $this->fail('User non-TU seharusnya dilarang menetapkan Pos Anggaran.');
+        } catch (RuntimeException $e) {
+            $this->assertStringContainsString('tidak berwenang', $e->getMessage());
+        }
+
+        // Petugas TU menetapkan Pos Anggaran -> masuk rantai persetujuan Supervisor (diajukan ke Manajer Unit)
+        $this->actingAs($this->staffUser);
+        $assigned = $workflow->assignBudgetByTu($submitted, $this->staffUser, $this->leafNode->id);
+        $this->assertEquals('diajukan', $assigned->status);
+        $this->assertEquals($this->leafNode->id, $assigned->kode_anggaran_id);
+        $this->assertEquals($this->leafNode->nama, $assigned->program);
+        $this->assertEquals($this->managerUser->id, $assigned->atasan_id);
+        $this->assertDatabaseHas('approvals', [
+            'approvable_type' => Permohonan::class,
+            'approvable_id' => $assigned->id,
+            'tahap' => 'tu_anggaran',
+            'approver_id' => $this->staffUser->id,
+        ]);
+    }
+
+    public function test_keuangan_can_void_permohonan_at_diketahui_kadiv(): void
+    {
+        $workflow = new PermohonanWorkflow;
+        $managerKeu = User::where('username', 'rochadi.kohar')->firstOrFail();
+
+        $pmh = Permohonan::create([
+            'no_pengajuan' => 'KEU-VOID-001',
+            'unit_id' => $this->unitKlm->id,
+            'user_id' => $this->kadivUser->id,
+            'pengusul_id' => $this->kadivUser->id,
+            'kode_anggaran_id' => $this->leafNode->id,
+            'program' => 'Program Sosial',
+            'nama_kegiatan' => 'Dibatalkan Keuangan',
+            'tgl_mulai' => now()->toDateString(),
+            'sumber_dana_id' => $this->sumberDana->id,
+            'status' => 'draft',
+        ]);
+        PermohonanItem::create([
+            'permohonan_id' => $pmh->id,
+            'uraian' => 'Item',
+            'jumlah_diminta' => 5000000,
+        ]);
+
+        $this->actingAs($this->kadivUser);
+        $submitted = $workflow->submit($pmh);
+        $this->assertEquals('diketahui_kadiv', $submitted->status);
+        $this->assertTrue(Gate::forUser($managerKeu)->allows('cancel', $submitted));
+
+        $voided = $workflow->cancel($submitted, $managerKeu, 'Anggaran dialihkan ke program darurat.');
+        $this->assertEquals('dibatalkan', $voided->status);
+        $this->assertDatabaseHas('approvals', [
+            'approvable_type' => Permohonan::class,
+            'approvable_id' => $voided->id,
+            'tahap' => 'pembatalan',
+            'keputusan' => 'batal',
+            'approver_id' => $managerKeu->id,
+        ]);
     }
 }

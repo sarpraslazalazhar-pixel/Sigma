@@ -263,6 +263,50 @@ class UmpWorkflow
     }
 
     /**
+     * Tentukan pejabat penanggung jawab tahap "Diperiksa Oleh" (Kepala Divisi / Manajer PJ).
+     */
+    public function resolveExpectedDiperiksaOleh(Ump $ump): ?User
+    {
+        $ump->loadMissing(['pj.unit', 'pj.leveling', 'pencairan.permohonan.user.unit', 'pencairan.permohonan.unit']);
+        $pj = $ump->pj ?: $ump->pencairan?->permohonan?->user;
+        $pjId = $pj?->id;
+        $divisiId = $pj?->unit?->getDivisiId()
+            ?? $ump->pencairan?->permohonan?->unit?->getDivisiId()
+            ?? $ump->pencairan?->permohonan?->unit_id;
+        $unitId = $pj?->unit_id ?? $ump->pencairan?->permohonan?->unit_id;
+
+        $kadiv = User::where('is_active', true)
+            ->when($pjId, fn ($q) => $q->where('id', '!=', $pjId))
+            ->when($divisiId, fn ($q) => $q->where(function ($sub) use ($divisiId) {
+                $sub->where('unit_id', $divisiId)
+                    ->orWhereHas('unit', fn ($uq) => $uq->where('parent_id', $divisiId));
+            }))
+            ->whereHas('leveling', fn ($q) => $q->where('urutan', '>=', 3))
+            ->first();
+
+        if ($kadiv) {
+            return $kadiv;
+        }
+
+        if (($pj?->leveling?->urutan ?? 0) < 2 && $unitId) {
+            $manager = User::where('is_active', true)
+                ->when($pjId, fn ($q) => $q->where('id', '!=', $pjId))
+                ->where('unit_id', $unitId)
+                ->whereHas('leveling', fn ($q) => $q->where('urutan', '>=', 2))
+                ->first();
+
+            if ($manager) {
+                return $manager;
+            }
+        }
+
+        return User::where('is_active', true)
+            ->when($pjId, fn ($q) => $q->where('id', '!=', $pjId))
+            ->whereHas('leveling', fn ($q) => $q->where('urutan', '>=', 3))
+            ->first();
+    }
+
+    /**
      * Ajukan UMP oleh Penanggung Jawab untuk tanda tangan berjenjang (FR-UMP-4).
      */
     public function submitByPj(Ump $ump, User $user, string $catatan = ''): Ump
@@ -288,7 +332,10 @@ class UmpWorkflow
                 $siklus++;
             }
 
-            Approval::create([
+            $ump->loadMissing('pj');
+            $isProxyTu = (bool) $user->is_petugas_input && $ump->pj !== null && $ump->pj_id !== $user->id;
+
+            $pjApproval = Approval::create([
                 'approvable_type' => Ump::class,
                 'approvable_id' => $ump->id,
                 'siklus' => $siklus,
@@ -300,6 +347,9 @@ class UmpWorkflow
                 'signed_at' => now(),
                 'recorded_by' => $user->id,
                 'catatan' => $catatan !== '' ? $catatan : null,
+                'signature_status' => $isProxyTu ? 'pending_confirmation' : 'signed',
+                'expected_signer_id' => $isProxyTu ? $ump->pj_id : $user->id,
+                'signature_confirmed_at' => $isProxyTu ? null : now(),
             ]);
 
             $ump->status = 'ttd_pj';
@@ -309,6 +359,10 @@ class UmpWorkflow
             $ump->save();
 
             (new AuditLogger)->log('ump.submitted_pj', $ump, $before, $ump->fresh()->toArray());
+
+            if ($isProxyTu) {
+                (new DigitalSignatureService)->notifyExpectedSigner($pjApproval);
+            }
 
             // FR-NTF: Notifikasi ke Kadiv / Approver tahap 1 UMP
             $divisiId = $ump->pencairan?->permohonan?->unit?->getDivisiId() ?? $ump->pencairan?->permohonan?->unit_id;
@@ -410,7 +464,11 @@ class UmpWorkflow
             $before = $locked->toArray();
 
             $siklus = max(1, (int) $locked->approvals()->max('siklus'));
-            Approval::create([
+            $isProxyTu = (bool) $approver->is_petugas_input && $tahap === 'ttd_kadiv';
+            $expectedSigner = $isProxyTu ? $this->resolveExpectedDiperiksaOleh($locked) : $approver;
+            $needsSignatureConfirm = $isProxyTu && $expectedSigner !== null && $expectedSigner->id !== $approver->id;
+
+            $approval = Approval::create([
                 'approvable_type' => Ump::class,
                 'approvable_id' => $locked->id,
                 'siklus' => $siklus,
@@ -422,10 +480,17 @@ class UmpWorkflow
                 'signed_at' => $data['signed_at'] ?? now(),
                 'recorded_by' => Auth::id() ?? $approver->id,
                 'catatan' => $data['catatan'] ?? null,
+                'signature_status' => $needsSignatureConfirm ? 'pending_confirmation' : 'signed',
+                'expected_signer_id' => $needsSignatureConfirm ? $expectedSigner->id : $approver->id,
+                'signature_confirmed_at' => $needsSignatureConfirm ? null : now(),
             ]);
 
             $locked->status = $nextStatus;
             $locked->save();
+
+            if ($needsSignatureConfirm) {
+                (new DigitalSignatureService)->notifyExpectedSigner($approval);
+            }
 
             if ($nextStatus === 'selesai') {
                 $permohonan = $locked->pencairan?->permohonan;
@@ -469,7 +534,7 @@ class UmpWorkflow
                             'no_ppd' => $locked->pencairan?->no_ppd,
                             'jenis' => 'ump',
                             'entity_id' => $locked->id,
-                            'url' => route('keuangan.verifikasi'),
+                            'url' => route('keuangan.verifikasi', ['tab' => 'laporan']),
                             'pesan' => "Dokumen Laporan No. PPD {$locked->pencairan?->no_ppd} memerlukan Verifikasi Keuangan sebelum persetujuan Manager Keuangan.",
                         ],
                         "tunggu_ump_{$locked->id}_{$nextStatus}_{$siklus}"
@@ -585,6 +650,7 @@ class UmpWorkflow
             $locked->verifikasi_keuangan_catatan = null;
             $locked->save();
 
+            (new DigitalSignatureService)->supersedePendingForDocument($locked, $siklus);
             (new AuditLogger)->log('ump.revision_requested', $locked, $before, $locked->fresh()->toArray());
 
             if ($locked->pj) {
@@ -630,10 +696,11 @@ class UmpWorkflow
 
             $before = $locked->toArray();
 
+            $siklus = max(1, (int) $locked->approvals()->max('siklus'));
             Approval::create([
                 'approvable_type' => Ump::class,
                 'approvable_id' => $locked->id,
-                'siklus' => max(1, (int) $locked->approvals()->max('siklus')),
+                'siklus' => $siklus,
                 'tahap' => 'pembatalan',
                 'keputusan' => 'batal',
                 'approver_id' => $user->id,
@@ -647,6 +714,7 @@ class UmpWorkflow
             $locked->status = 'dibatalkan';
             $locked->save();
 
+            (new DigitalSignatureService)->supersedePendingForDocument($locked, $siklus);
             (new AuditLogger)->log('ump.cancelled', $locked, $before, $locked->fresh()->toArray());
 
             return $locked;

@@ -169,8 +169,8 @@
 
             <div>
                 <span class="text-slate-400 block text-[11px]">Mata Anggaran</span>
-                <span class="font-mono font-semibold text-slate-800 block mt-0.5">
-                    {{ $permohonan->kodeAnggaran?->kode ?? '-' }}
+                <span class="font-mono font-semibold {{ $permohonan->kodeAnggaran ? 'text-slate-800' : 'text-amber-700 font-sans' }} block mt-0.5">
+                    {{ $permohonan->kodeAnggaran ? ($permohonan->kodeAnggaran->kode . ' — ' . $permohonan->kodeAnggaran->nama) : 'Belum ditetapkan oleh Petugas TU' }}
                 </span>
             </div>
 
@@ -207,6 +207,9 @@
         </div>
     </div>
 
+    {{-- SECTION 1B: KONFIRMASI TANDA TANGAN DIGITAL (PROXY TU) --}}
+    @include('livewire.partials.pending-signature-panel', ['pendingSignatureApprovals' => $pendingSignatureApprovals])
+
     {{-- SECTION 2: STEPPER TIMELINE PERSETUJUAN M3 --}}
     <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-2xs space-y-4">
         <h2 class="text-xs font-bold text-slate-500 uppercase tracking-wider pb-2 border-b border-slate-100">
@@ -216,11 +219,18 @@
         @php
             $latestSiklus = (new \App\Services\PermohonanWorkflow)->getCurrentCycle($permohonan);
             $approvalsByTahap = $permohonan->approvals->where('siklus', $latestSiklus)->keyBy('tahap');
-            $signerStep1 = $approvalsByTahap->get('kadiv') ?? $approvalsByTahap->get('atasan');
-            $signerStep2 = $approvalsByTahap->get('keuangan');
+            $signerPemohon = $approvalsByTahap->get('pemohon');
+            $signerTu = $approvalsByTahap->get('tu_anggaran');
+            $isSupervisorMode = ($approvalChain['mode'] ?? '') === 'supervisor' && ! empty($approvalChain['step3']);
+            $signerStep1 = $isSupervisorMode
+                ? $approvalsByTahap->get('atasan')
+                : ($approvalsByTahap->get('kadiv') ?? $approvalsByTahap->get('atasan'));
+            $signerKadiv = $approvalsByTahap->get('kadiv');
+            $signerKeuangan = $approvalsByTahap->get('keuangan');
             $creatorLeveling = $permohonan->user?->leveling?->nama ?? ($permohonan->user?->jabatan ?? 'Supervisor');
 
-            $isStep1Done = in_array($permohonan->status, ['diketahui_kadiv', 'disetujui_keuangan', 'dicairkan', 'selesai'], true);
+            $isStep1Done = in_array($permohonan->status, ['menunggu_kadiv', 'diketahui_kadiv', 'disetujui_keuangan', 'dicairkan', 'selesai'], true);
+            $isKadivDone = in_array($permohonan->status, ['diketahui_kadiv', 'disetujui_keuangan', 'dicairkan', 'selesai'], true);
             $isFinalDone = in_array($permohonan->status, ['disetujui_keuangan', 'dicairkan', 'selesai'], true);
 
             $steps = [
@@ -231,9 +241,23 @@
                     'done' => $permohonan->status !== 'draft',
                     'date' => $permohonan->submitted_at,
                     'signer' => $permohonan->user?->name,
+                    'pending_sig' => (bool) $signerPemohon?->isPendingSignatureConfirmation(),
                     'notes' => null,
                 ],
             ];
+
+            if ($permohonan->kode_anggaran_id === null || $signerTu) {
+                $steps[] = [
+                    'key' => 'tu_anggaran',
+                    'title' => 'Penetapan Pos Anggaran (TU)',
+                    'role' => 'Petugas TU / Admin',
+                    'done' => $permohonan->kode_anggaran_id !== null && $permohonan->status !== 'menunggu_tu',
+                    'date' => $signerTu?->signed_at,
+                    'signer' => $signerTu?->signer_name,
+                    'pending_sig' => false,
+                    'notes' => $signerTu?->catatan,
+                ];
+            }
 
             if (! empty($approvalChain['auto_approve'])) {
                 $steps[] = [
@@ -241,34 +265,51 @@
                     'title' => 'Persetujuan Otomatis (Kadiv Keuangan)',
                     'role' => 'Penyetuju: Kepala Divisi Keuangan',
                     'done' => $isFinalDone,
-                    'date' => $signerStep2?->signed_at ?? $permohonan->submitted_at,
-                    'signer' => $signerStep2?->signer_name ?? $permohonan->user?->name,
-                    'notes' => $signerStep2?->catatan,
+                    'date' => $signerKeuangan?->signed_at ?? $permohonan->submitted_at,
+                    'signer' => $signerKeuangan?->signer_name ?? $permohonan->user?->name,
+                    'pending_sig' => (bool) $signerKeuangan?->isPendingSignatureConfirmation(),
+                    'notes' => $signerKeuangan?->catatan,
                 ];
             } else {
                 if (! empty($approvalChain['step1'])) {
                     $step1Info = $approvalChain['step1'];
                     $steps[] = [
-                        'key' => 'kadiv',
+                        'key' => 'step1',
                         'title' => 'Pemeriksaan (' . $step1Info['label'] . ')',
                         'role' => 'Pemeriksa: ' . $step1Info['label'],
-                        'done' => $isStep1Done,
+                        'done' => $isSupervisorMode ? $isStep1Done : $isKadivDone,
                         'date' => $signerStep1?->signed_at,
                         'signer' => $signerStep1?->signer_name,
+                        'pending_sig' => (bool) $signerStep1?->isPendingSignatureConfirmation(),
                         'notes' => $signerStep1?->catatan,
                     ];
                 }
 
-                if (! empty($approvalChain['step2'])) {
+                if ($isSupervisorMode && ! empty($approvalChain['step2'])) {
                     $step2Info = $approvalChain['step2'];
                     $steps[] = [
+                        'key' => 'kadiv',
+                        'title' => 'Pemeriksaan (' . $step2Info['label'] . ')',
+                        'role' => 'Pemeriksa: ' . $step2Info['label'],
+                        'done' => $isKadivDone,
+                        'date' => $signerKadiv?->signed_at,
+                        'signer' => $signerKadiv?->signer_name,
+                        'pending_sig' => (bool) $signerKadiv?->isPendingSignatureConfirmation(),
+                        'notes' => $signerKadiv?->catatan,
+                    ];
+                }
+
+                $finalStepInfo = $approvalChain['final_step'] ?? ($isSupervisorMode ? ($approvalChain['step3'] ?? null) : ($approvalChain['step2'] ?? null));
+                if (! empty($finalStepInfo)) {
+                    $steps[] = [
                         'key' => 'keuangan',
-                        'title' => 'Persetujuan Akhir (' . $step2Info['label'] . ')',
-                        'role' => 'Penyetuju: ' . $step2Info['label'],
+                        'title' => 'Persetujuan Keuangan',
+                        'role' => 'Penyetuju: ' . $finalStepInfo['label'],
                         'done' => $isFinalDone,
-                        'date' => $signerStep2?->signed_at,
-                        'signer' => $signerStep2?->signer_name,
-                        'notes' => $signerStep2?->catatan,
+                        'date' => $signerKeuangan?->signed_at,
+                        'signer' => $signerKeuangan?->signer_name,
+                        'pending_sig' => (bool) $signerKeuangan?->isPendingSignatureConfirmation(),
+                        'notes' => $signerKeuangan?->catatan,
                     ];
                 }
             }
@@ -332,8 +373,13 @@
                     @if ($step['done'] && isset($step['signer']))
                         <div class="pt-1 border-t border-emerald-100 text-[11px] text-emerald-900">
                             <span class="font-semibold block truncate">{{ $step['signer'] }}</span>
+                            @if (! empty($step['pending_sig']))
+                                <span class="inline-flex items-center px-1.5 py-0.5 rounded-full text-[9px] font-semibold bg-amber-100 text-amber-900 mt-0.5">
+                                    Menunggu TTD Pejabat (Via TU)
+                                </span>
+                            @endif
                             @if ($step['date'])
-                                <span class="text-slate-500 text-[10px]">
+                                <span class="text-slate-500 text-[10px] block mt-0.5">
                                     {{ \Carbon\Carbon::parse($step['date'])->timezone('Asia/Jakarta')->format('d/m/Y H:i') }}
                                 </span>
                             @endif
@@ -412,7 +458,7 @@
     @if ($permohonan->lampiran->isNotEmpty())
         <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-2xs space-y-3">
             <h2 class="text-xs font-bold text-slate-700 uppercase tracking-wider pb-2 border-b border-slate-100">
-                Berkas Lampiran & Dokumen Scan Fisik
+                Lampiran Permohonan &amp; Berkas Pendukung
             </h2>
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 @foreach ($permohonan->lampiran as $lamp)
@@ -422,7 +468,9 @@
                                 {{ $lamp->original_name }}
                             </span>
                             <span class="text-[10px] text-slate-500">
-                                {{ ucfirst($lamp->jenis) }} | Diunggah oleh {{ $lamp->uploadedBy?->name ?? 'User' }}
+                                {{ $lamp->jenis === 'bukti' ? 'Lampiran Permohonan' : ucfirst(str_replace('_', ' ', $lamp->jenis)) }}
+                                &bull; {{ $lamp->size ? number_format($lamp->size / 1024, 0, ',', '.') . ' KB' : '-' }}
+                                &bull; Diunggah oleh {{ $lamp->uploadedBy?->name ?? 'User' }}
                             </span>
                         </div>
                         <a
@@ -438,73 +486,196 @@
         </div>
     @endif
 
-    {{-- SECTION 5: PANEL AKSI PEMERIKSAAN TAHAP 1 --}}
+    {{-- SECTION 4B: PANEL PENETAPAN POS ANGGARAN (KHUSUS TU / ADMIN TAHAP MENUNGGU_TU) --}}
+    @if ($permohonan->status === 'menunggu_tu' && $canAssignBudget)
+        <div class="bg-white rounded-2xl border-2 border-amber-300 p-5 shadow-xs space-y-4">
+            <div class="flex items-center justify-between pb-2 border-b border-amber-100">
+                <div>
+                    <h2 class="text-sm font-bold text-[#0F2F57] uppercase tracking-wider">
+                        Penetapan Pos Anggaran (Petugas TU)
+                    </h2>
+                    <p class="text-xs text-slate-600 mt-0.5">
+                        Tetapkan mata anggaran (leaf aktif) untuk pengajuan ini sebelum diteruskan ke rantai persetujuan berjenjang.
+                    </p>
+                </div>
+                <span class="inline-flex items-center px-2.5 py-1 rounded-full text-[10px] font-semibold bg-amber-100 text-amber-800">
+                    Menunggu Pos Anggaran TU
+                </span>
+            </div>
+
+            <div class="space-y-3">
+                <div>
+                    <label for="tuKodeAnggaranId" class="block text-xs font-semibold text-slate-700 mb-1">
+                        Pilih Pos Anggaran Aktif *
+                    </label>
+                    <x-searchable-select
+                        wire:model.live="tuKodeAnggaranId"
+                        :options="$tuKodeAnggaranOptions"
+                        placeholder="Pilih Pos Anggaran Aktif..."
+                        search-placeholder="Ketik kode atau nama pos anggaran..."
+                        :nullable="false"
+                    />
+                    @error('tuKodeAnggaranId')
+                        <p class="text-xs text-red-600 mt-1">{{ $message }}</p>
+                    @enderror
+                </div>
+
+                @if ($tuBudgetInfo)
+                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-slate-50 rounded-xl p-3 border border-slate-200 text-xs">
+                        <div>
+                            <span class="text-slate-400 block text-[11px]">Plafon Disahkan</span>
+                            <span class="font-bold text-slate-800 tabular-nums">
+                                Rp {{ number_format($tuBudgetInfo['plafon'] ?? 0, 0, ',', '.') }}
+                            </span>
+                        </div>
+                        <div>
+                            <span class="text-slate-400 block text-[11px]">Dana Terikat</span>
+                            <span class="font-bold text-amber-700 tabular-nums">
+                                Rp {{ number_format($tuBudgetInfo['dana_terikat'] ?? 0, 0, ',', '.') }}
+                            </span>
+                        </div>
+                        <div>
+                            <span class="text-slate-400 block text-[11px]">Realisasi</span>
+                            <span class="font-bold text-blue-700 tabular-nums">
+                                Rp {{ number_format($tuBudgetInfo['realisasi'] ?? 0, 0, ',', '.') }}
+                            </span>
+                        </div>
+                        <div>
+                            <span class="text-slate-400 block text-[11px]">Sisa Tersedia</span>
+                            <span class="font-bold {{ ($tuBudgetInfo['sisa_tersedia'] ?? 0) <= 0 ? 'text-red-600' : 'text-emerald-700' }} tabular-nums text-sm">
+                                Rp {{ number_format($tuBudgetInfo['sisa_tersedia'] ?? 0, 0, ',', '.') }}
+                            </span>
+                        </div>
+                    </div>
+
+                    @if ($tuIsOverBudget)
+                        <div class="p-3.5 rounded-xl bg-amber-50 border border-amber-300 text-amber-900 text-xs space-y-2">
+                            <p class="font-bold">
+                                Perhatian: Total permohonan (Rp {{ number_format($permohonan->total_diminta, 0, ',', '.') }}) melebihi Sisa Anggaran Tersedia (Rp {{ number_format($tuBudgetInfo['sisa_tersedia'] ?? 0, 0, ',', '.') }}).
+                            </p>
+                            <div>
+                                <label for="tuCatatanOver" class="block font-semibold text-amber-900 mb-1">
+                                    Catatan Justifikasi Over Budget * (Minimal 10 karakter)
+                                </label>
+                                <textarea
+                                    id="tuCatatanOver"
+                                    wire:model="tuCatatanOver"
+                                    rows="2"
+                                    placeholder="Tuliskan justifikasi over budget untuk pertimbangan pemeriksa & Keuangan..."
+                                    class="w-full rounded-xl border border-amber-300 text-xs text-slate-800 p-2.5 bg-white focus:border-amber-600 focus:outline-hidden @error('tuCatatanOver') border-red-500 @enderror"
+                                ></textarea>
+                                @error('tuCatatanOver')
+                                    <p class="text-xs text-red-600 mt-1">{{ $message }}</p>
+                                @enderror
+                            </div>
+                        </div>
+                    @endif
+                @endif
+
+                <div class="pt-2 flex flex-wrap items-center justify-between gap-2.5 border-t border-slate-100">
+                    <div class="flex flex-wrap items-center gap-2">
+                        <button
+                            type="button"
+                            wire:click="openAction('perbaikan')"
+                            class="min-h-[44px] px-4 py-2 rounded-full border border-amber-300 text-xs font-semibold text-amber-800 hover:bg-amber-50 transition-colors cursor-pointer"
+                        >
+                            Minta Perbaikan
+                        </button>
+                        <button
+                            type="button"
+                            wire:click="openAction('batal')"
+                            class="min-h-[44px] px-4 py-2 rounded-full border border-red-300 text-xs font-semibold text-red-700 hover:bg-red-50 transition-colors cursor-pointer"
+                        >
+                            Batalkan
+                        </button>
+                    </div>
+                    <button
+                        type="button"
+                        wire:click="submitTuBudgetAssignment"
+                        wire:loading.attr="disabled"
+                        class="min-h-[44px] px-6 py-2.5 rounded-full bg-[#0F2F57] hover:bg-[#1E60D5] text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer"
+                    >
+                        Tetapkan Pos Anggaran &amp; Teruskan
+                    </button>
+                </div>
+            </div>
+        </div>
+    @endif
+
+    {{-- SECTION 5: PANEL AKSI PEMERIKSAAN (DIAJUKAN / MENUNGGU_KADIV — TANPA PENETAPAN NOMINAL) --}}
     @if ($canApprove && !$isFinanceStage)
         @php
-            $step1RoleLabel = $approvalChain['step1']['label'] ?? 'Pemeriksa';
-            $step2RoleLabel = $approvalChain['step2']['label'] ?? 'Penyetuju Akhir';
+            $isKadivCheckStage = $permohonan->status === 'menunggu_kadiv';
+            $currentStageLabel = $isKadivCheckStage
+                ? ($approvalChain['step2']['label'] ?? 'Kepala Divisi')
+                : ($approvalChain['step1']['label'] ?? 'Pemeriksa');
+            $nextStageLabel = ($permohonan->status === 'diajukan' && ($approvalChain['mode'] ?? '') === 'supervisor')
+                ? ($approvalChain['step2']['label'] ?? 'Kepala Divisi')
+                : ($approvalChain['final_step']['label'] ?? 'Keuangan');
+            $stageBadgeLabel = $isKadivCheckStage ? 'Pemeriksaan Tahap 2' : 'Pemeriksaan Tahap 1';
         @endphp
         <div class="bg-white rounded-2xl border-2 border-blue-200 p-5 shadow-xs space-y-3 bg-blue-50/20">
             <div class="flex items-center justify-between pb-2 border-b border-blue-100">
                 <div>
                     <h2 class="text-sm font-bold text-[#0F2F57] uppercase tracking-wider">
-                        Panel Aksi Pemeriksaan Dokumen ({{ $step1RoleLabel }})
+                        Panel Aksi Pemeriksaan Dokumen ({{ $currentStageLabel }})
                     </h2>
                     <p class="text-xs text-slate-600 mt-0.5">
-                        Sebagai {{ $step1RoleLabel }}, Anda dapat menyetujui dokumen ini agar diteruskan ke {{ $step2RoleLabel }}, atau meminta perbaikan jika terdapat rincian yang perlu direvisi.
+                        Sebagai {{ $currentStageLabel }}, Anda dapat memeriksa kelayakan permohonan ini agar diteruskan ke {{ $nextStageLabel }}, atau meminta perbaikan jika terdapat rincian yang perlu direvisi. Penetapan nominal disetujui dilakukan pada tahap Keuangan.
                     </p>
                 </div>
                 <span class="inline-flex items-center px-2.5 py-1 rounded-full text-[10px] font-semibold bg-blue-100 text-blue-800">
-                    Pemeriksaan Tahap 1
+                    {{ $stageBadgeLabel }}
                 </span>
             </div>
-            <div class="flex items-center gap-2.5 flex-wrap pt-1">
-                <button
-                    type="button"
-                    wire:click="openAction('setuju')"
-                    class="min-h-[44px] px-5 py-2.5 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer"
-                >
-                    Setujui Dokumen (Teruskan ke {{ $step2RoleLabel }})
-                </button>
-                <button
-                    type="button"
-                    wire:click="openAction('perbaikan')"
-                    class="min-h-[44px] px-4 py-2.5 rounded-full bg-amber-500 hover:bg-amber-600 text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer"
-                >
-                    Minta Perbaikan
-                </button>
-                <button
-                    type="button"
-                    wire:click="openAction('tolak')"
-                    class="min-h-[44px] px-4 py-2.5 rounded-full bg-red-600 hover:bg-red-700 text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer"
-                >
-                    Tolak Pengajuan
-                </button>
+            <div class="pt-1 space-y-3">
+                @include('livewire.partials.approval-read-carefully-warning')
+
+                <div class="flex items-center gap-2.5 flex-wrap">
+                    <button
+                        type="button"
+                        wire:click="openAction('setuju')"
+                        class="min-h-[44px] px-5 py-2.5 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer"
+                    >
+                        Setujui Dokumen (Teruskan ke {{ $nextStageLabel }})
+                    </button>
+                    <button
+                        type="button"
+                        wire:click="openAction('perbaikan')"
+                        class="min-h-[44px] px-4 py-2.5 rounded-full bg-amber-500 hover:bg-amber-600 text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer"
+                    >
+                        Minta Perbaikan
+                    </button>
+                    <button
+                        type="button"
+                        wire:click="openAction('tolak')"
+                        class="min-h-[44px] px-4 py-2.5 rounded-full bg-red-600 hover:bg-red-700 text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer"
+                    >
+                        Tolak Pengajuan
+                    </button>
+                </div>
             </div>
         </div>
     @endif
 
-    {{-- SECTION 6: PERSETUJUAN AKHIR (KADIV DIVISI / KADIV KEUANGAN) --}}
+    {{-- SECTION 6: PERSETUJUAN KEUANGAN (PENETAPAN NOMINAL + 3 TOMBOL AKSI) --}}
     @if ($canProxyFinanceApprove)
-        @php
-            $stageKadivLabel = $approvalChain['step2']['label'] ?? 'Penyetuju Akhir';
-        @endphp
         <div class="bg-white rounded-2xl border-2 border-blue-200 p-5 shadow-xs space-y-4">
             <div class="flex items-center justify-between pb-2 border-b border-blue-100">
                 <div>
                     <h2 class="text-sm font-bold text-[#0F2F57] uppercase tracking-wider">
-                        Persetujuan Akhir — {{ $stageKadivLabel }}
+                        Persetujuan Keuangan
                     </h2>
                     <p class="text-xs text-slate-600 mt-0.5">
-                        Periksa dan sesuaikan nominal disetujui per baris rincian, lalu konfirmasi persetujuan akhir. Persetujuan dicatat otomatis atas nama {{ auth()->user()?->name }}.
+                        Periksa dan tentukan nominal disetujui per baris rincian, lalu pilih tindakan persetujuan. Dicatat atas nama {{ auth()->user()?->name }}.
                     </p>
                 </div>
-                <span class="inline-flex items-center px-2.5 py-1 rounded-full text-[10px] font-semibold bg-blue-100 text-blue-800">
-                    Persetujuan Akhir
+                <span class="inline-flex items-center px-2.5 py-1 rounded-full text-[10px] font-semibold bg-purple-100 text-purple-800">
+                    Tahap Keuangan
                 </span>
             </div>
 
-            <form wire:submit="submitKeuanganApproval" class="space-y-4">
+            <div class="space-y-4">
                 {{-- Penyesuaian Nominal Per Item --}}
                 <div class="space-y-2">
                     <label class="block text-xs font-bold text-slate-800">
@@ -589,29 +760,97 @@
                     @enderror
                 </div>
 
-                <div class="pt-2 flex flex-wrap items-center justify-end gap-2.5">
-                    <button
-                        type="button"
-                        wire:click="openAction('tolak')"
-                        class="min-h-[44px] px-4 py-2.5 rounded-full bg-red-600 hover:bg-red-700 text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer"
+                <div
+                    x-data="{ confirmOpen: false, confirmAndProcess: false }"
+                    class="pt-3 space-y-3 border-t border-slate-100"
+                >
+                    @include('livewire.partials.approval-read-carefully-warning')
+
+                    <div class="flex flex-wrap items-center justify-between gap-2.5">
+                        <button
+                            type="button"
+                            wire:click="openAction('perbaikan')"
+                            class="min-h-[44px] px-4 py-2.5 rounded-full border border-amber-300 text-xs font-semibold text-amber-800 hover:bg-amber-50 transition-colors cursor-pointer"
+                        >
+                            Minta Perbaikan
+                        </button>
+
+                        <div class="flex flex-wrap items-center gap-2.5">
+                            <button
+                                type="button"
+                                wire:click="openAction('batal')"
+                                class="min-h-[44px] px-4 py-2.5 rounded-full border border-red-300 bg-white hover:bg-red-50 text-red-700 text-xs font-semibold transition-colors cursor-pointer"
+                            >
+                                Batalkan
+                            </button>
+                            <button
+                                type="button"
+                                @click="confirmAndProcess = false; confirmOpen = true"
+                                wire:loading.attr="disabled"
+                                class="min-h-[44px] px-5 py-2.5 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer"
+                            >
+                                Setujui
+                            </button>
+                            <button
+                                type="button"
+                                @click="confirmAndProcess = true; confirmOpen = true"
+                                wire:loading.attr="disabled"
+                                class="min-h-[44px] px-6 py-2.5 rounded-full bg-[#1E60D5] hover:bg-[#0F2F57] text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer"
+                            >
+                                Setujui &amp; Proses
+                            </button>
+                        </div>
+                    </div>
+
+                    {{-- Modal Peringatan Baca Dengan Teliti Sebelum Persetujuan Keuangan --}}
+                    <div
+                        x-show="confirmOpen"
+                        x-cloak
+                        class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs"
+                        role="dialog"
+                        aria-modal="true"
+                        aria-label="Konfirmasi Persetujuan Keuangan"
                     >
-                        Tolak Pengajuan
-                    </button>
-                    <button
-                        type="button"
-                        wire:click="openAction('perbaikan')"
-                        class="min-h-[44px] px-4 py-2.5 rounded-full border border-amber-300 text-xs font-semibold text-amber-800 hover:bg-amber-50 transition-colors cursor-pointer"
-                    >
-                        Minta Perbaikan
-                    </button>
-                    <button
-                        type="submit"
-                        class="min-h-[44px] px-6 py-2.5 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer"
-                    >
-                        Setujui Permohonan (Ikat Dana)
-                    </button>
+                        <div
+                            @click.outside="confirmOpen = false"
+                            class="bg-white rounded-3xl border border-slate-200 shadow-xl max-w-md w-full p-6 space-y-4"
+                        >
+                            <div class="flex items-center justify-between pb-2 border-b border-slate-100">
+                                <h3 class="text-base font-bold text-[#0F2F57]" x-text="confirmAndProcess ? 'Konfirmasi Setujui & Proses PPD' : 'Konfirmasi Persetujuan Keuangan'"></h3>
+                                <button
+                                    type="button"
+                                    @click="confirmOpen = false"
+                                    class="p-1.5 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100"
+                                >
+                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+                                    </svg>
+                                </button>
+                            </div>
+
+                            @include('livewire.partials.approval-read-carefully-warning')
+
+                            <div class="pt-2 border-t border-slate-100 flex items-center justify-end gap-2.5">
+                                <button
+                                    type="button"
+                                    @click="confirmOpen = false"
+                                    class="min-h-[42px] px-4 py-2 rounded-full border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                                >
+                                    Periksa Kembali
+                                </button>
+                                <button
+                                    type="button"
+                                    @click="confirmOpen = false; if (confirmAndProcess) { $wire.submitKeuanganApprovalAndProcess(); } else { $wire.submitKeuanganApproval(); }"
+                                    class="min-h-[42px] px-5 py-2 rounded-full text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer"
+                                    :class="confirmAndProcess ? 'bg-[#1E60D5] hover:bg-[#0F2F57]' : 'bg-emerald-600 hover:bg-emerald-700'"
+                                >
+                                    Ya, Setujui Sekarang
+                                </button>
+                            </div>
+                        </div>
+                    </div>
                 </div>
-            </form>
+            </div>
         </div>
     @endif
     {{-- SECTION 6B: PENCAIRAN DANA PPD (BAGIAN KEUANGAN) --}}
@@ -923,17 +1162,18 @@
 
                     <div>
                         <label for="buktiTransferFile" class="block text-xs font-semibold text-slate-700 mb-1">
-                            Bukti Transfer (Opsional — PDF, JPG, PNG, WEBP)
+                            Bukti Transfer (PDF, JPG, PNG, WEBP) <span class="text-rose-500">*</span>
                         </label>
                         <input
                             type="file"
                             id="buktiTransferFile"
                             wire:model="buktiTransferFile"
                             accept=".pdf,.jpg,.jpeg,.png,.webp"
+                            required
                             class="w-full min-h-[44px] rounded-xl border border-slate-300 bg-white text-xs text-slate-700 file:mr-3 file:min-h-[44px] file:px-4 file:border-0 file:bg-[#DCE5F6] file:text-[#001B3E] file:font-semibold hover:file:bg-[#CBD8F1] cursor-pointer @error('buktiTransferFile') border-red-500 @enderror"
                         />
-                        <p class="text-[11px] text-slate-400 mt-1">
-                            Dapat diunggah sekarang atau menyusul setelah transfer bank diproses. Maksimal {{ $maxLampiranLabel }}.
+                        <p class="text-[11px] text-slate-500 mt-1">
+                            Wajib mengunggah bukti transfer saat menerbitkan pencairan PPD. Maksimal {{ $maxLampiranLabel }}.
                         </p>
                         <div wire:loading wire:target="buktiTransferFile" class="mt-1.5 flex items-center gap-1.5 text-[11px] font-medium text-[#1E60D5]">
                             <svg class="animate-spin w-3.5 h-3.5" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path></svg>
@@ -1089,7 +1329,12 @@
                     </button>
                 </div>
 
-                <form wire:submit="submitAction" action="#" onsubmit="return false;" class="p-6 space-y-4">
+                <form
+                    wire:submit="submitAction"
+                    action="#"
+                    onsubmit="return false;"
+                    class="p-6 space-y-4"
+                >
                     <p class="text-xs text-slate-600">
                         @if ($actionType === 'setuju')
                             Apakah Anda yakin menyetujui permohonan dana ini untuk diteruskan ke tahap selanjutnya?
@@ -1103,6 +1348,8 @@
                     </p>
 
                     @if ($actionType === 'setuju')
+                        @include('livewire.partials.approval-read-carefully-warning')
+
                         <div class="bg-blue-50/70 border border-blue-200 rounded-xl p-3 text-xs text-slate-700">
                             Persetujuan akan dicatat otomatis atas nama <strong>{{ auth()->user()?->name }}</strong>
                             ({{ auth()->user()?->jabatan ?? 'Pemeriksa' }}).
@@ -1135,7 +1382,7 @@
                         <button
                             type="submit"
                             wire:loading.attr="disabled"
-                            class="min-h-[44px] px-5 py-2.5 rounded-full text-white text-xs font-semibold transition-all shadow-xs cursor-pointer m3-press inline-flex items-center gap-2 disabled:opacity-50 {{ $actionType === 'setuju' ? 'bg-emerald-600 hover:bg-emerald-700' : ($actionType === 'perbaikan' ? 'bg-amber-500 hover:bg-amber-600' : 'bg-red-600 hover:bg-red-700') }}"
+                            class="min-h-[44px] px-5 py-2.5 rounded-full text-white text-xs font-semibold transition-all shadow-xs cursor-pointer m3-press inline-flex items-center gap-2 {{ $actionType === 'setuju' ? 'bg-emerald-600 hover:bg-emerald-700' : ($actionType === 'perbaikan' ? 'bg-amber-500 hover:bg-amber-600' : 'bg-red-600 hover:bg-red-700') }}"
                         >
                             <span wire:loading.remove wire:target="submitAction">Konfirmasi</span>
                             <span wire:loading wire:target="submitAction" class="inline-flex items-center gap-1.5">

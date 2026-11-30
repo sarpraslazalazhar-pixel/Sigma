@@ -23,6 +23,8 @@ use App\Services\PermohonanWorkflow;
 use Database\Seeders\MasterDataSeeder;
 use Database\Seeders\UserSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Livewire\Features\SupportLockedProperties\CannotUpdateLockedPropertyException;
 use Livewire\Livewire;
 use Tests\TestCase;
@@ -325,22 +327,32 @@ class PermohonanUiTest extends TestCase
         (new PermohonanWorkflow)->approve($permohonan, $this->kadivUser);
         $this->assertEquals('diketahui_kadiv', $permohonan->fresh()->status);
 
-        // Staf keuangan non-Kadiv tidak berwenang melakukan persetujuan akhir
+        // Pengguna divisi/unit biasa tidak berwenang melakukan persetujuan Keuangan
+        Livewire::actingAs($this->kadivUser)
+            ->test(PermohonanDetail::class, ['id' => $permohonan->id])
+            ->assertDontSee('Setujui & Proses')
+            ->assertDontSee('Nominal Disetujui per Baris Rincian');
+
+        // Semua akun Keuangan aktif (baik Manager Keuangan maupun Kadiv Keuangan) berwenang memproses tahap Keuangan
         Livewire::actingAs($this->financeUser)
             ->test(PermohonanDetail::class, ['id' => $permohonan->id])
-            ->assertDontSee('Setujui Permohonan (Ikat Dana)');
+            ->assertSee('Persetujuan Keuangan')
+            ->assertSee('Batalkan')
+            ->assertSee('Setujui')
+            ->assertSee('Setujui & Proses');
 
         // Kadiv Keuangan menyetujui langsung dengan tabel nominal per item (tanpa FR-PRX dan tanpa upload bukti)
         Livewire::actingAs($kadivKeuangan)
             ->test(PermohonanDetail::class, ['id' => $permohonan->id])
-            ->assertSee('Persetujuan Akhir — Kepala Divisi Keuangan')
+            ->assertSee('Persetujuan Keuangan')
             ->assertDontSee('FR-PRX')
             ->assertDontSee('Pencatatan Fisik')
             ->assertDontSee('Unggah Scan Dokumen')
             ->set("approvedItemAmounts.{$item->id}", 9500000)
             ->set('proxyNotes', 'Disetujui sesuai revisi anggaran')
             ->call('submitKeuanganApproval')
-            ->assertHasNoErrors();
+            ->assertHasNoErrors()
+            ->assertSet('showCairkanModal', false);
 
         $approved = $permohonan->fresh();
         $this->assertEquals('disetujui_keuangan', $approved->status);
@@ -477,11 +489,13 @@ class PermohonanUiTest extends TestCase
             ->assertSet('isTu', false)
             ->assertSet('user_id', $this->managerUser->id)
             ->assertDontSee('Pengajuan oleh Petugas TU')
+            ->assertSee('Pos Anggaran akan ditetapkan oleh')
             ->set('program', 'Program Humas')
             ->set('nama_kegiatan', 'Kegiatan Non TU')
             ->set('tgl_mulai', now()->toDateString())
             ->set('sumber_dana_id', $this->sumberDanaInfak->id)
             ->set('kode_anggaran_id', $this->leafNode->id)
+            ->assertSet('kode_anggaran_id', null)
             ->set('items.0.uraian', 'Konsumsi Kegiatan')
             ->set('items.0.jumlah_diminta', '2000000')
             ->call('submitNow')
@@ -490,7 +504,8 @@ class PermohonanUiTest extends TestCase
         $pmh = Permohonan::where('nama_kegiatan', 'Kegiatan Non TU')->firstOrFail();
         $this->assertEquals($this->managerUser->id, $pmh->user_id);
         $this->assertEquals($this->managerUser->unit_id, $pmh->unit_id);
-        $this->assertEquals('diajukan', $pmh->status);
+        $this->assertNull($pmh->kode_anggaran_id);
+        $this->assertEquals('menunggu_tu', $pmh->status);
     }
 
     public function test_tu_can_submit_and_approvals_proceed_without_wet_signature_or_scan(): void
@@ -711,12 +726,26 @@ class PermohonanUiTest extends TestCase
 
         (new PermohonanWorkflow)->submit($permohonan);
         (new PermohonanWorkflow)->approve($permohonan, $this->managerUser);
-        $this->assertEquals('diketahui_kadiv', $permohonan->fresh()->status);
+        $this->assertEquals('menunggu_kadiv', $permohonan->fresh()->status);
 
-        // Tahap akhir untuk supervisor level: Persetujuan Akhir — Kepala Divisi Sekretariat (tanpa bukti scan)
+        // Tahap 2 Supervisor: Kepala Divisi hanya memeriksa (TIDAK menentukan nominal item)
         Livewire::actingAs($this->kadivUser)
             ->test(PermohonanDetail::class, ['id' => $permohonan->id])
-            ->assertSee('Persetujuan Akhir — Kepala Divisi Sekretariat')
+            ->assertSee('Panel Aksi Pemeriksaan Dokumen')
+            ->assertDontSee('Nominal Disetujui per Baris Rincian')
+            ->assertDontSee('Setujui & Proses')
+            ->call('openAction', 'setuju')
+            ->set('actionNotes', 'Diperiksa Kadiv Divisi')
+            ->call('submitAction')
+            ->assertHasNoErrors();
+
+        $this->assertEquals('diketahui_kadiv', $permohonan->fresh()->status);
+        $this->assertNull($permohonan->fresh()->total_disetujui);
+
+        // Tahap Akhir: Keuangan menentukan nominal item & menyetujui
+        Livewire::actingAs($this->financeUser)
+            ->test(PermohonanDetail::class, ['id' => $permohonan->id])
+            ->assertSee('Persetujuan Keuangan')
             ->assertDontSee('FR-PRX')
             ->set("approvedItemAmounts.{$item->id}", 1400000)
             ->call('submitKeuanganApproval')
@@ -784,7 +813,7 @@ class PermohonanUiTest extends TestCase
             ->assertSee('Menunggu Persetujuan')
             ->call('openAction', 'setuju')
             ->call('submitAction')
-            ->assertSee('Menunggu Persetujuan Akhir');
+            ->assertSee('Menunggu Pemeriksaan Kadiv');
     }
 
     public function test_keuangan_approval_updates_ui_cleanly(): void
@@ -809,14 +838,15 @@ class PermohonanUiTest extends TestCase
 
         (new PermohonanWorkflow)->submit($permohonan);
         (new PermohonanWorkflow)->approve($permohonan, $this->managerUser);
+        (new PermohonanWorkflow)->approve($permohonan, $this->kadivUser);
         $this->assertEquals('diketahui_kadiv', $permohonan->fresh()->status);
 
-        Livewire::actingAs($this->kadivUser)
+        Livewire::actingAs($this->financeUser)
             ->test(PermohonanDetail::class, ['id' => $permohonan->id])
             ->set("approvedItemAmounts.{$item->id}", 2000000)
             ->call('submitKeuanganApproval')
             ->assertHasNoErrors()
-            ->assertSee('Disetujui');
+            ->assertSee('Disetujui Keuangan (Terikat)');
     }
 
     public function test_pj_ppd_ump_lists_managers_across_units_and_allows_any_manager_selection(): void
@@ -884,9 +914,11 @@ class PermohonanUiTest extends TestCase
         $component->call('openCairkanModal')->assertSet('pjId', $unitManager->id);
 
         // Manager dari divisi lain tetap dapat dipilih sebagai PJ PPD & UMP
+        Storage::fake('local');
         $otherPj = $outsideDivisi->first();
         $component->set('pjId', $otherPj->id)
             ->set('tglCair', now()->toDateString())
+            ->set('buktiTransferFile', UploadedFile::fake()->create('bukti-tf.pdf', 100, 'application/pdf'))
             ->call('submitCairkan')
             ->assertHasNoErrors();
 
@@ -958,16 +990,32 @@ class PermohonanUiTest extends TestCase
             ->set('nama_kegiatan', 'Pengajuan Langsung Kadiv Keuangan')
             ->set('tgl_mulai', now()->toDateString())
             ->set('sumber_dana_id', $this->sumberDanaInfak->id)
-            ->set('kode_anggaran_id', $this->leafNode->id)
             ->set('items.0.uraian', 'Peralatan Audit')
             ->set('items.0.jumlah_diminta', '12000000')
             ->call('submitNow')
             ->assertHasNoErrors();
 
         $pmh = Permohonan::where('nama_kegiatan', 'Pengajuan Langsung Kadiv Keuangan')->firstOrFail();
-        $this->assertEquals('disetujui_keuangan', $pmh->status);
-        $this->assertEquals(12000000, $pmh->total_disetujui);
-        $this->assertEquals(12000000, $pmh->items()->first()->jumlah_disetujui);
+        $this->assertEquals('menunggu_tu', $pmh->status);
+        $this->assertNull($pmh->kode_anggaran_id);
+
+        // TU menetapkan Pos Anggaran -> masuk tahap Keuangan (tanpa auto-approve) dan disetujui akun Keuangan lain
+        Livewire::actingAs($this->staffUser)
+            ->test(PermohonanDetail::class, ['id' => $pmh->id])
+            ->set('tuKodeAnggaranId', $this->leafNode->id)
+            ->call('submitTuBudgetAssignment')
+            ->assertHasNoErrors();
+
+        $this->assertEquals('diketahui_kadiv', $pmh->fresh()->status);
+        $this->assertNull($pmh->fresh()->total_disetujui);
+
+        Livewire::actingAs($this->financeUser)
+            ->test(PermohonanDetail::class, ['id' => $pmh->id])
+            ->call('submitKeuanganApproval')
+            ->assertHasNoErrors();
+
+        $this->assertEquals('disetujui_keuangan', $pmh->fresh()->status);
+        $this->assertEquals(12000000, $pmh->fresh()->total_disetujui);
     }
 
     public function test_security_boundaries_pdf_pengusul_direct_actions_and_dashboard_queue(): void
@@ -1076,6 +1124,7 @@ class PermohonanUiTest extends TestCase
             ->set('tgl_mulai', now()->toDateString())
             ->set('sumber_dana_id', $this->sumberDanaInfak->id)
             ->set('kode_anggaran_id', $this->leafNode->id)
+            ->assertSet('kode_anggaran_id', null)
             ->set('items.0.uraian', 'ATK Unit')
             ->set('items.0.jumlah_diminta', '1500000')
             ->call('submitNow')
@@ -1083,8 +1132,8 @@ class PermohonanUiTest extends TestCase
 
         $staffPmh = Permohonan::where('nama_kegiatan', 'Pengajuan Staf Biasa')->firstOrFail();
         $this->assertEquals($plainStaff->id, $staffPmh->user_id);
-        $this->assertEquals('diajukan', $staffPmh->status);
-        $this->assertEquals($managerUnit->id, $staffPmh->atasan_id);
+        $this->assertNull($staffPmh->kode_anggaran_id);
+        $this->assertEquals('menunggu_tu', $staffPmh->status);
 
         // 2. C1: Non-TU mencoba memanipulasi user_id -> direktur.keuangan di PermohonanCreate diblokir / dikembalikan ke dirinya
         Livewire::actingAs($supervisor)
@@ -1096,6 +1145,7 @@ class PermohonanUiTest extends TestCase
             ->set('tgl_mulai', now()->toDateString())
             ->set('sumber_dana_id', $this->sumberDanaInfak->id)
             ->set('kode_anggaran_id', $this->leafNode->id)
+            ->assertSet('kode_anggaran_id', null)
             ->set('items.0.uraian', 'Item')
             ->set('items.0.jumlah_diminta', '1000000')
             ->call('submitNow')
@@ -1103,7 +1153,8 @@ class PermohonanUiTest extends TestCase
 
         $tamperCreate = Permohonan::where('nama_kegiatan', 'Tamper Create Non TU')->firstOrFail();
         $this->assertEquals($supervisor->id, $tamperCreate->user_id);
-        $this->assertEquals('diajukan', $tamperCreate->status);
+        $this->assertNull($tamperCreate->kode_anggaran_id);
+        $this->assertEquals('menunggu_tu', $tamperCreate->status);
 
         // 3. C1: Non-TU mencoba memanipulasi user_id di PermohonanEdit & membuka modal Alih Pejabat di PermohonanDetail
         $draft = Permohonan::create([
@@ -1225,7 +1276,24 @@ class PermohonanUiTest extends TestCase
             ->call('submitAction')
             ->assertHasNoErrors();
 
+        $this->assertEquals('menunggu_kadiv', $pmh->fresh()->status);
+
+        // Tahap 2 (Kadiv) dan Tahap 3 (Keuangan)
+        Livewire::actingAs($this->staffUser)
+            ->test(PermohonanDetail::class, ['id' => $pmh->id])
+            ->assertSet('canApprove', true)
+            ->call('openAction', 'setuju')
+            ->call('submitAction')
+            ->assertHasNoErrors();
+
         $this->assertEquals('diketahui_kadiv', $pmh->fresh()->status);
+
+        Livewire::actingAs($this->staffUser)
+            ->test(PermohonanDetail::class, ['id' => $pmh->id])
+            ->call('submitKeuanganApproval')
+            ->assertHasNoErrors();
+
+        $this->assertEquals('disetujui_keuangan', $pmh->fresh()->status);
     }
 
     public function test_permohonan_detail_and_edit_lock_permohonan_id_against_idor_tampering(): void
@@ -1291,5 +1359,222 @@ class PermohonanUiTest extends TestCase
         } catch (CannotUpdateLockedPropertyException $e) {
             $this->assertNotEmpty($e->getMessage());
         }
+    }
+
+    public function test_non_tu_can_upload_optional_multi_file_lampiran_and_edit(): void
+    {
+        Storage::fake('local');
+        Storage::fake('public');
+
+        $supervisor = User::where('username', 'anas.priyogi')->firstOrFail();
+
+        // 1. Tanpa lampiran tetap dapat submit (opsional)
+        Livewire::actingAs($supervisor)
+            ->test(PermohonanCreate::class)
+            ->set('nama_kegiatan', 'Pengajuan Tanpa Lampiran')
+            ->set('tgl_mulai', now()->toDateString())
+            ->set('sumber_dana_id', $this->sumberDanaInfak->id)
+            ->set('items.0.uraian', 'ATK Unit')
+            ->set('items.0.jumlah_diminta', '500000')
+            ->call('submitNow')
+            ->assertHasNoErrors();
+
+        $noAttachmentPmh = Permohonan::where('nama_kegiatan', 'Pengajuan Tanpa Lampiran')->firstOrFail();
+        $this->assertEquals(0, $noAttachmentPmh->lampiran()->count());
+        $this->assertEquals('menunggu_tu', $noAttachmentPmh->status);
+
+        // 2. Dengan multi-file lampiran pada Draft + Edit -> tersimpan privat dan bisa diakses
+        $tor = UploadedFile::fake()->create('tor-kegiatan.pdf', 120, 'application/pdf');
+        $rab = UploadedFile::fake()->image('rab-kegiatan.png');
+
+        Livewire::actingAs($supervisor)
+            ->test(PermohonanCreate::class)
+            ->set('nama_kegiatan', 'Pengajuan Multi Lampiran')
+            ->set('tgl_mulai', now()->toDateString())
+            ->set('sumber_dana_id', $this->sumberDanaInfak->id)
+            ->set('items.0.uraian', 'Sewa Tempat')
+            ->set('items.0.jumlah_diminta', '1000000')
+            ->set('lampiranFiles', [$tor, $rab])
+            ->call('saveDraft')
+            ->assertHasNoErrors();
+
+        $draftPmh = Permohonan::where('nama_kegiatan', 'Pengajuan Multi Lampiran')->firstOrFail();
+        $this->assertEquals('draft', $draftPmh->status);
+        $this->assertEquals(2, $draftPmh->lampiran()->count());
+
+        $firstLamp = $draftPmh->lampiran()->firstOrFail();
+        Storage::disk('local')->assertExists($firstLamp->path);
+        $this->actingAs($supervisor)->get(route('lampiran.show', $firstLamp->id))->assertOk();
+
+        // Hapus satu lampiran & tambah satu baru saat Edit lalu Submit
+        $extra = UploadedFile::fake()->create('surat-undangan.pdf', 80, 'application/pdf');
+        Livewire::actingAs($supervisor)
+            ->test(PermohonanEdit::class, ['id' => $draftPmh->id])
+            ->assertSee('tor-kegiatan.pdf')
+            ->call('deleteExistingLampiran', $firstLamp->id)
+            ->set('lampiranFiles', [$extra])
+            ->call('submitNow')
+            ->assertHasNoErrors();
+
+        $draftPmh->refresh();
+        $this->assertEquals('menunggu_tu', $draftPmh->status);
+        $this->assertEquals(2, $draftPmh->lampiran()->count());
+        Storage::disk('local')->assertMissing($firstLamp->path);
+    }
+
+    public function test_tu_sees_cross_division_menunggu_tu_and_assigns_pos_anggaran_with_over_budget_check(): void
+    {
+        $managerProgram = User::where('username', 'manager.program')->firstOrFail();
+
+        Livewire::actingAs($managerProgram)
+            ->test(PermohonanCreate::class)
+            ->set('nama_kegiatan', 'Program Lintas Divisi TU')
+            ->set('tgl_mulai', now()->toDateString())
+            ->set('sumber_dana_id', $this->sumberDanaInfak->id)
+            ->set('items.0.uraian', 'Bantuan Program')
+            ->set('items.0.jumlah_diminta', '6000000')
+            ->call('submitNow')
+            ->assertHasNoErrors();
+
+        $pmh = Permohonan::where('nama_kegiatan', 'Program Lintas Divisi TU')->firstOrFail();
+        $this->assertEquals('menunggu_tu', $pmh->status);
+
+        // TU (divisi Sekretariat) tetap melihat dokumen divisi Program di Index & Dashboard
+        Livewire::actingAs($this->staffUser)
+            ->test(PermohonanIndex::class)
+            ->assertSee($pmh->no_pengajuan)
+            ->assertSee('Menunggu Pos Anggaran TU');
+
+        Livewire::actingAs($this->staffUser)
+            ->test(Dashboard::class)
+            ->assertSee($pmh->no_pengajuan);
+
+        // Over budget karena sisa plafon leaf kecil (0) -> wajib isi catatan_over >= 10 karakter
+        $smallLeaf = KodeAnggaran::create([
+            'tahun_anggaran_id' => $this->ta->id,
+            'parent_id' => $this->leafNode->parent_id,
+            'kode' => '5.2',
+            'nama' => 'Pos Anggaran Kecil',
+            'depth' => 2,
+            'plafon' => 1000000,
+            'budget_status' => 'disahkan',
+            'is_active' => true,
+        ]);
+
+        Livewire::actingAs($this->staffUser)
+            ->test(PermohonanDetail::class, ['id' => $pmh->id])
+            ->assertSee('Penetapan Pos Anggaran (Petugas TU)')
+            ->set('tuKodeAnggaranId', $smallLeaf->id)
+            ->set('tuCatatanOver', '')
+            ->call('submitTuBudgetAssignment')
+            ->assertHasErrors(['tuCatatanOver'])
+            ->set('tuCatatanOver', 'Kebutuhan mendesak disetujui pimpinan program.')
+            ->call('submitTuBudgetAssignment')
+            ->assertHasNoErrors();
+
+        $pmh->refresh();
+        $this->assertEquals($smallLeaf->id, $pmh->kode_anggaran_id);
+        $this->assertEquals('diajukan', $pmh->status);
+    }
+
+    public function test_keuangan_stage_three_buttons_batalkan_setujui_and_setujui_dan_proses(): void
+    {
+        // 1. Batalkan -> Void
+        $pmhVoid = Permohonan::create([
+            'no_pengajuan' => 'BTN-VOID-001',
+            'unit_id' => $this->unitKlm->id,
+            'user_id' => $this->kadivUser->id,
+            'pengusul_id' => $this->kadivUser->id,
+            'kode_anggaran_id' => $this->leafNode->id,
+            'program' => 'Program Sosial',
+            'nama_kegiatan' => 'Uji Tombol Batalkan',
+            'tgl_mulai' => now()->toDateString(),
+            'sumber_dana_id' => $this->sumberDanaInfak->id,
+            'status' => 'diketahui_kadiv',
+            'total_diminta' => 5000000,
+        ]);
+        PermohonanItem::create([
+            'permohonan_id' => $pmhVoid->id,
+            'uraian' => 'Item Void',
+            'jumlah_diminta' => 5000000,
+        ]);
+
+        Livewire::actingAs($this->financeUser)
+            ->test(PermohonanDetail::class, ['id' => $pmhVoid->id])
+            ->assertSee('Batalkan')
+            ->assertSee('Setujui')
+            ->assertSee('Setujui & Proses')
+            ->call('openAction', 'batal')
+            ->set('actionNotes', 'Dibatalkan oleh Keuangan karena duplikat.')
+            ->call('submitAction')
+            ->assertHasNoErrors();
+
+        $this->assertEquals('dibatalkan', $pmhVoid->fresh()->status);
+
+        // 2. Setujui -> status disetujui_keuangan & modal PPD tetap tertutup
+        $pmhSetuju = Permohonan::create([
+            'no_pengajuan' => 'BTN-SETUJU-001',
+            'unit_id' => $this->unitKlm->id,
+            'user_id' => $this->kadivUser->id,
+            'pengusul_id' => $this->kadivUser->id,
+            'kode_anggaran_id' => $this->leafNode->id,
+            'program' => 'Program Sosial',
+            'nama_kegiatan' => 'Uji Tombol Setujui',
+            'tgl_mulai' => now()->toDateString(),
+            'sumber_dana_id' => $this->sumberDanaInfak->id,
+            'status' => 'diketahui_kadiv',
+            'total_diminta' => 4000000,
+        ]);
+        $itemSetuju = PermohonanItem::create([
+            'permohonan_id' => $pmhSetuju->id,
+            'uraian' => 'Item Setujui',
+            'jumlah_diminta' => 4000000,
+        ]);
+
+        Livewire::actingAs($this->financeUser)
+            ->test(PermohonanDetail::class, ['id' => $pmhSetuju->id])
+            ->set("approvedItemAmounts.{$itemSetuju->id}", 3500000)
+            ->call('submitKeuanganApproval')
+            ->assertHasNoErrors()
+            ->assertSet('showCairkanModal', false);
+
+        $this->assertEquals('disetujui_keuangan', $pmhSetuju->fresh()->status);
+        $this->assertEquals(3500000, $pmhSetuju->fresh()->total_disetujui);
+
+        // 3. Setujui & Proses -> status disetujui_keuangan DAN langsung membuka modal PPD
+        $pmhProses = Permohonan::create([
+            'no_pengajuan' => 'BTN-PROSES-001',
+            'unit_id' => $this->unitKlm->id,
+            'user_id' => $this->kadivUser->id,
+            'pengusul_id' => $this->kadivUser->id,
+            'kode_anggaran_id' => $this->leafNode->id,
+            'program' => 'Program Sosial',
+            'nama_kegiatan' => 'Uji Tombol Setujui Dan Proses',
+            'tgl_mulai' => now()->toDateString(),
+            'sumber_dana_id' => $this->sumberDanaInfak->id,
+            'status' => 'diketahui_kadiv',
+            'total_diminta' => 7000000,
+        ]);
+        $itemProses = PermohonanItem::create([
+            'permohonan_id' => $pmhProses->id,
+            'uraian' => 'Item Proses',
+            'jumlah_diminta' => 7000000,
+        ]);
+
+        Storage::fake('local');
+
+        Livewire::actingAs($this->financeUser)
+            ->test(PermohonanDetail::class, ['id' => $pmhProses->id])
+            ->set("approvedItemAmounts.{$itemProses->id}", 6500000)
+            ->call('submitKeuanganApprovalAndProcess')
+            ->assertHasNoErrors()
+            ->assertSet('showCairkanModal', true)
+            ->set('buktiTransferFile', UploadedFile::fake()->create('bukti-tf.pdf', 100, 'application/pdf'))
+            ->call('submitCairkan')
+            ->assertHasNoErrors()
+            ->assertSet('showCairkanModal', false);
+
+        $this->assertEquals('dicairkan', $pmhProses->fresh()->status);
+        $this->assertEquals(6500000, $pmhProses->fresh()->pencairan?->jumlah);
     }
 }

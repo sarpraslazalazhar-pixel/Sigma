@@ -22,6 +22,7 @@ use Database\Seeders\MasterDataSeeder;
 use Database\Seeders\UserSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 use Maatwebsite\Excel\Facades\Excel;
 use Tests\TestCase;
@@ -124,9 +125,11 @@ class DashboardR4Test extends TestCase
         $pWorkflow->submit($permohonan);
         $pWorkflow->approve($permohonan, $this->kadivUser);
         $pWorkflow->approve($permohonan, $this->financeUser);
+        Storage::fake('local');
         $pencairan = $pWorkflow->cairkan($permohonan, $this->financeUser, [
             'no_ppd' => 'PPD-DSH-001',
             'tgl_cair' => now()->toDateString(),
+            'bukti_transfer' => UploadedFile::fake()->create('bukti-tf.pdf', 100, 'application/pdf'),
         ]);
 
         $ump = $pencairan->ump;

@@ -143,13 +143,19 @@
             padding-bottom: 3px;
         }
 
+        .sig-space {
+            height: 46px;
+            text-align: center;
+            padding-top: 2px;
+        }
+
         .sig-name {
             font-size: 8.5pt;
             font-weight: bold;
             color: #0f172a;
             text-align: center;
             text-decoration: underline;
-            margin-top: 32px;
+            margin-top: 4px;
         }
 
         .sig-role {
@@ -181,8 +187,53 @@
 <body>
 
     @php
-        $approvalsByTahap = $permohonan->approvals->keyBy('tahap');
+        $workflowInstance = new \App\Services\PermohonanWorkflow;
+        $latestSiklus = $workflowInstance->getCurrentCycle($permohonan);
+        $approvalsByTahap = $permohonan->approvals->where('siklus', $latestSiklus)->keyBy('tahap');
         $signerKeuangan = $approvalsByTahap->get('keuangan') ?? $approvalsByTahap->get('disetujui_keuangan');
+        $pemohonApproval = $approvalsByTahap->get('pemohon');
+
+        $sigService = new \App\Services\DigitalSignatureService;
+        $boxKeuangan = $sigService->resolvePdfSignatureBox(
+            $signerKeuangan,
+            null,
+            '&#10003; Disetujui Digital',
+            '................................................',
+            'Bagian Keuangan / Treasury'
+        );
+
+        $pjUser = $pencairan->ump?->pj ?? $permohonan->user;
+        $umpLatestSiklus = $pencairan->ump ? max(1, (int) $pencairan->ump->approvals->max('siklus')) : 1;
+        $umpPjApproval = $pencairan->ump?->approvals?->where('siklus', $umpLatestSiklus)->firstWhere('tahap', 'ttd_pj');
+        $pjSameAsConfirmedPemohon = $pjUser !== null
+            && $pjUser->id === $permohonan->user_id
+            && (! $pemohonApproval || ! $pemohonApproval->isPendingSignatureConfirmation());
+
+        $boxPj = $umpPjApproval
+            ? $sigService->resolvePdfSignatureBox(
+                $umpPjApproval,
+                $pjUser,
+                '&#10003; Disetujui Digital',
+                $pjUser?->name ?? '................................................',
+                $pjUser?->jabatan ?? 'Penanggung Jawab'
+            )
+            : ($pjSameAsConfirmedPemohon && $pjUser?->hasDigitalSignature()
+                ? $sigService->resolvePdfSignatureBox(
+                    null,
+                    $pjUser,
+                    '&#10003; Disetujui Digital',
+                    $pjUser->name,
+                    $pjUser->jabatan ?? 'Penanggung Jawab'
+                )
+                : [
+                    'status' => 'none',
+                    'image_uri' => null,
+                    'badge_text' => null,
+                    'sub_text' => null,
+                    'name' => $pjUser?->name ?? '................................................',
+                    'jabatan' => $pjUser?->jabatan ?? 'Penanggung Jawab',
+                    'date' => null,
+                ]);
     @endphp
 
     {{-- HEADER KOP SURAT --}}
@@ -307,26 +358,32 @@
         <tr>
             <td class="sig-box">
                 <div class="sig-header">DISETUJUI &amp; DICAIRKAN OLEH (BAGIAN KEUANGAN / TREASURY)</div>
+                <div class="sig-space">
+                    @include('pdf.partials.sig-content', ['box' => $boxKeuangan, 'imgMaxH' => '42px', 'imgMaxW' => '63px', 'badgeTop' => 'padding-top: 22px;'])
+                </div>
                 <div class="sig-name">
-                    {{ $signerKeuangan?->signer_name ?: '................................................' }}
+                    {{ $boxKeuangan['name'] }}
                 </div>
                 <div class="sig-role">
-                    {{ $signerKeuangan?->signer_jabatan ?: 'Bagian Keuangan / Treasury' }}
+                    {{ $boxKeuangan['jabatan'] ?: 'Bagian Keuangan / Treasury' }}
                 </div>
                 <div class="sig-date">
-                    Tgl: {{ $signerKeuangan?->signed_at ? \Carbon\Carbon::parse($signerKeuangan->signed_at)->format('d/m/Y') : $pencairan->tgl_cair->format('d/m/Y') }}
+                    Tgl: {{ $boxKeuangan['date'] ? \Carbon\Carbon::parse($boxKeuangan['date'])->format('d/m/Y') : $pencairan->tgl_cair->format('d/m/Y') }}
                 </div>
             </td>
             <td class="sig-box">
                 <div class="sig-header">{{ ($pencairan->ump?->pj?->isKadiv() ?? false) ? 'PENANGGUNG JAWAB (PJ / KEPALA DIVISI)' : 'PENANGGUNG JAWAB (PJ / MANAGER)' }}</div>
+                <div class="sig-space">
+                    @include('pdf.partials.sig-content', ['box' => $boxPj, 'imgMaxH' => '42px', 'imgMaxW' => '63px', 'badgeTop' => 'padding-top: 22px;'])
+                </div>
                 <div class="sig-name">
-                    {{ $pencairan->ump?->pj?->name ?? ($permohonan->user?->name ?? '................................................') }}
+                    {{ $boxPj['name'] }}
                 </div>
                 <div class="sig-role">
-                    {{ $pencairan->ump?->pj?->jabatan ?? ($permohonan->user?->jabatan ?? 'Penanggung Jawab') }}
+                    {{ $boxPj['jabatan'] ?: 'Penanggung Jawab' }}
                 </div>
                 <div class="sig-date">
-                    Tgl: {{ $pencairan->tgl_cair->format('d/m/Y') }}
+                    Tgl: {{ $boxPj['date'] ? \Carbon\Carbon::parse($boxPj['date'])->format('d/m/Y') : $pencairan->tgl_cair->format('d/m/Y') }}
                 </div>
             </td>
         </tr>

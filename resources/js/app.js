@@ -1,4 +1,5 @@
 import { animate, inView, stagger } from 'motion';
+import SigmaPush from './webpush';
 
 function initMotion() {
     const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -17,14 +18,25 @@ function initMotion() {
     }
 }
 
+function initPush() {
+    if (document.body?.dataset?.sigmaAuth === '1') {
+        SigmaPush.init();
+    }
+}
+
 // Initial page load
 if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', initMotion);
+    document.addEventListener('DOMContentLoaded', () => {
+        initMotion();
+        initPush();
+    });
 } else {
     initMotion();
+    initPush();
 }
 
 // Livewire SPA navigation support
 document.addEventListener('livewire:navigated', () => {
     initMotion();
+    initPush();
 });

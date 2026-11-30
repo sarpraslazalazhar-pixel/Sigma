@@ -701,6 +701,9 @@
         </div>
     </div>
 
+    {{-- KONFIRMASI TANDA TANGAN DIGITAL (PROXY TU) --}}
+    @include('livewire.partials.pending-signature-panel', ['pendingSignatureApprovals' => $pendingSignatureApprovals])
+
     {{-- STEPPER TIMELINE PERSETUJUAN UMP (FR-UMP-4) --}}
     <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-2xs space-y-4">
         <h2 class="text-xs font-bold text-slate-500 uppercase tracking-wider pb-2 border-b border-slate-100">
@@ -751,6 +754,11 @@
                         <span class="text-slate-600">
                             <span class="font-semibold text-slate-800">{{ $approval->tahap }}</span>
                             - {{ $approval->keputusan }} oleh {{ $approval->signer_name ?? '-' }}
+                            @if ($approval->isPendingSignatureConfirmation())
+                                <span class="ml-1 inline-flex items-center px-1.5 py-0.5 rounded-full text-[9px] font-semibold bg-amber-100 text-amber-800">
+                                    Menunggu TTD Pejabat ({{ $approval->expectedSigner?->name ?? 'Pejabat' }})
+                                </span>
+                            @endif
                         </span>
                         <span class="text-slate-400 tabular-nums shrink-0">
                             {{ $approval->signed_at?->format('d/m/Y H:i') }}
@@ -774,6 +782,9 @@
                 Anda berwenang memproses tahap
                 <span class="font-semibold">{{ $this->getStatusBadge($ump->status)['label'] }}</span>.
             </p>
+            @include('livewire.partials.approval-read-carefully-warning', [
+                'message' => 'Pastikan Anda telah membaca dan memeriksa seluruh rincian penggunaan dana, saldo/kekurangan, nomor bukti, serta lampiran nota Laporan dengan teliti sebelum menyetujui.',
+            ])
             <div class="flex items-center gap-2.5 flex-wrap pt-1">
                 <button
                     type="button"
@@ -838,7 +849,12 @@
                     </button>
                 </div>
 
-                <form wire:submit="submitApproval" action="#" onsubmit="return false;" class="p-6 space-y-4">
+                <form
+                    wire:submit="submitApproval"
+                    action="#"
+                    onsubmit="return false;"
+                    class="p-6 space-y-4"
+                >
                     <p class="text-xs text-slate-600">
                         @if ($approvalAction === 'setuju')
                             Persetujuan dicatat dengan nama dan jabatan Anda pada tahap berjalan.
@@ -848,6 +864,12 @@
                             Laporan yang di-void tidak dapat diproses lebih lanjut.
                         @endif
                     </p>
+
+                    @if ($approvalAction === 'setuju')
+                        @include('livewire.partials.approval-read-carefully-warning', [
+                            'message' => 'Pastikan Anda telah membaca dan memeriksa seluruh rincian penggunaan dana, saldo/kekurangan, dan bukti transaksi Laporan ini dengan teliti sebelum menyetujui.',
+                        ])
+                    @endif
 
                     <div>
                         <label for="approvalNotes" class="block text-xs font-semibold text-slate-700 mb-1">
@@ -871,7 +893,7 @@
                             Tutup
                         </button>
                         <button type="submit" wire:loading.attr="disabled"
-                            class="min-h-[44px] px-5 py-2.5 rounded-full text-white text-xs font-semibold transition-all shadow-xs cursor-pointer disabled:opacity-60 m3-press inline-flex items-center gap-1.5
+                            class="min-h-[44px] px-5 py-2.5 rounded-full text-white text-xs font-semibold transition-all shadow-xs cursor-pointer m3-press inline-flex items-center gap-1.5
                             {{ $approvalAction === 'setuju' ? 'bg-emerald-600 hover:bg-emerald-700' : ($approvalAction === 'perbaikan' ? 'bg-amber-500 hover:bg-amber-600' : 'bg-red-600 hover:bg-red-700') }}">
                             <span wire:loading.remove wire:target="submitApproval">Konfirmasi</span>
                             <span wire:loading wire:target="submitApproval" class="inline-flex items-center gap-1.5">

@@ -9,6 +9,7 @@ use App\Models\TahunAnggaran;
 use App\Models\Ump;
 use App\Models\Unit;
 use App\Services\BudgetCalculator;
+use App\Services\DigitalSignatureService;
 use App\Services\PermohonanWorkflow;
 use App\Services\UmpWorkflow;
 use Carbon\Carbon;
@@ -206,6 +207,11 @@ class Dashboard extends Component
             budget: $chartBudget,
         );
 
+        $authUser = Auth::user();
+        $pendingSignatureReminders = $authUser
+            ? (new DigitalSignatureService)->getPendingConfirmationsForUser($authUser)
+            : collect();
+
         return view('livewire.dashboard', [
             'daftarTahun' => $daftarTahun,
             'daftarUnit' => $daftarUnit,
@@ -223,6 +229,7 @@ class Dashboard extends Component
             'healthSummary' => $healthSummary,
             'perluPerhatian' => $perluPerhatian,
             'antreanPersetujuan' => $antreanPersetujuan,
+            'pendingSignatureReminders' => $pendingSignatureReminders,
             'monitoringRows' => $monitoringRows,
             'timestamp' => $timestamp,
         ]);
@@ -238,13 +245,23 @@ class Dashboard extends Component
         $antrean = collect();
         $workflow = new PermohonanWorkflow;
 
-        // Permohonan: gunakan Single Source of Truth dari PermohonanWorkflow
+        // Permohonan: gunakan Single Source of Truth dari PermohonanWorkflow (termasuk tahap TU Pos Anggaran)
         $allPmh = Permohonan::with(['user.leveling', 'user.unit.parent', 'unit.parent', 'levelingRequired'])
-            ->whereIn('status', ['diajukan', 'diketahui_kadiv'])
+            ->whereIn('status', ['menunggu_tu', 'diajukan', 'menunggu_kadiv', 'diketahui_kadiv'])
             ->get()
-            ->filter(fn (Permohonan $p) => $workflow->canUserApprove($user, $p));
+            ->filter(fn (Permohonan $p) => $p->status === 'menunggu_tu'
+                ? $workflow->canUserAssignBudget($user, $p)
+                : $workflow->canUserApprove($user, $p));
 
         foreach ($allPmh as $p) {
+            $pmhStatusLabel = match ($p->status) {
+                'menunggu_tu' => 'Menunggu Pos Anggaran TU',
+                'diajukan' => 'Menunggu Pemeriksaan',
+                'menunggu_kadiv' => 'Menunggu Pemeriksaan Kadiv',
+                'diketahui_kadiv' => 'Menunggu Persetujuan Keuangan',
+                default => ucfirst(str_replace('_', ' ', $p->status)),
+            };
+
             $antrean->push([
                 'jenis' => 'permohonan',
                 'no_dokumen' => $p->no_pengajuan,
@@ -253,7 +270,7 @@ class Dashboard extends Component
                 'unit' => $p->unit?->nama ?? '',
                 'nominal' => $p->total_diminta,
                 'status' => $p->status,
-                'status_label' => ucfirst(str_replace('_', ' ', $p->status)),
+                'status_label' => $pmhStatusLabel,
                 'url' => route('permohonan.detail', $p->id),
                 'updated_at' => $p->updated_at,
             ]);

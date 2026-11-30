@@ -22,6 +22,9 @@ class Approval extends Model
         'signed_at',
         'recorded_by',
         'catatan',
+        'signature_status',
+        'expected_signer_id',
+        'signature_confirmed_at',
     ];
 
     protected function casts(): array
@@ -29,6 +32,7 @@ class Approval extends Model
         return [
             'siklus' => 'integer',
             'signed_at' => 'datetime',
+            'signature_confirmed_at' => 'datetime',
         ];
     }
 
@@ -45,5 +49,15 @@ class Approval extends Model
     public function recordedBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'recorded_by');
+    }
+
+    public function expectedSigner(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'expected_signer_id');
+    }
+
+    public function isPendingSignatureConfirmation(): bool
+    {
+        return $this->signature_status === 'pending_confirmation';
     }
 }

@@ -130,7 +130,34 @@ class PermohonanAuditAndEditTest extends TestCase
         ])->render();
 
         $this->assertStringNotContainsString('Diusulkan oleh', $pdfHtml);
+        $this->assertStringNotContainsString('DISETUJUI OLEH (KEUANGAN)', $pdfHtml);
         $this->assertStringContainsString($this->managerUser->name, $pdfHtml);
+
+        // Pastikan untuk pengajuan Supervisor (3 tahap) kotak DISETUJUI OLEH (KEUANGAN) juga tidak muncul di PDF
+        $pmhSpv = Permohonan::create([
+            'no_pengajuan' => 'DRAFT-AUDIT-SPV-001',
+            'unit_id' => $this->unitKlm->id,
+            'user_id' => $this->supervisorUser->id,
+            'pengusul_id' => $this->supervisorUser->id,
+            'kode_anggaran_id' => $this->leafNode->id,
+            'program' => 'Pos Anggaran Operasional',
+            'nama_kegiatan' => 'Kegiatan Audit Supervisor PDF',
+            'tgl_mulai' => now()->toDateString(),
+            'sumber_dana_id' => $this->sumberDanaInfak->id,
+            'status' => 'diajukan',
+            'total_diminta' => 500000,
+        ]);
+
+        $pdfSpvHtml = view('pdf.permohonan', [
+            'permohonan' => $pmhSpv->fresh(['unit.parent', 'user.leveling', 'pengusul', 'kodeAnggaran', 'sumberDana', 'items.asnaf', 'items.programUtama', 'approvals']),
+            'approvalChain' => (new PermohonanWorkflow)->resolveApprovalChainForPermohonan($pmhSpv),
+            'logoBase64' => null,
+        ])->render();
+
+        $this->assertStringNotContainsString('DISETUJUI OLEH (KEUANGAN)', $pdfSpvHtml);
+        $this->assertStringContainsString('DIPERIKSA I', $pdfSpvHtml);
+        $this->assertStringContainsString('DIPERIKSA II', $pdfSpvHtml);
+        $this->assertStringContainsString('DIBUAT OLEH (PEMOHON)', $pdfSpvHtml);
     }
 
     public function test_change_pemohon_modal_in_detail_updates_user_and_unit(): void

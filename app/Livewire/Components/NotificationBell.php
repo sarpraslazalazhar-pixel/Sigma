@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Components;
 
+use App\Services\PendingActionCounter;
 use Illuminate\Support\Facades\Auth;
 use Livewire\Attributes\On;
 use Livewire\Component;
@@ -9,6 +10,8 @@ use Livewire\Component;
 class NotificationBell extends Component
 {
     public int $unreadCount = 0;
+
+    public int $pendingActionCount = 0;
 
     public bool $showDropdown = false;
 
@@ -21,7 +24,21 @@ class NotificationBell extends Component
     #[On('refresh-notifications')]
     public function refreshCount(): void
     {
-        $this->unreadCount = Auth::user()?->unreadNotifications()->count() ?? 0;
+        $user = Auth::user();
+        if (! $user) {
+            $this->unreadCount = 0;
+            $this->pendingActionCount = 0;
+
+            return;
+        }
+
+        $this->unreadCount = $user->unreadNotifications()->count();
+
+        $counter = app(PendingActionCounter::class);
+        $counter->clearCache();
+        $this->pendingActionCount = $counter->forUser($user)['total'];
+
+        $this->dispatch('sigma-badge-updated', unread: $this->unreadCount, pending: $this->pendingActionCount);
     }
 
     public function toggleDropdown(): void
@@ -56,7 +73,7 @@ class NotificationBell extends Component
     public function markAllAsRead(): void
     {
         Auth::user()?->unreadNotifications()->update(['read_at' => now()]);
-        $this->unreadCount = 0;
+        $this->refreshCount();
     }
 
     public function render()

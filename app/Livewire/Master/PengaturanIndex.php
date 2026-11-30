@@ -31,6 +31,7 @@ class PengaturanIndex extends Component
         ['key' => 'keuangan.mode', 'label' => 'Mode Keuangan', 'type' => 'select', 'options' => ['atas_nama', 'langsung'], 'default' => 'atas_nama', 'group' => 'Keuangan', 'hint' => '"atas_nama" = petugas input mencatat atas nama Keuangan. "langsung" = Keuangan langsung.'],
         // Notifikasi
         ['key' => 'notifikasi.email_aktif', 'label' => 'Notifikasi Email', 'type' => 'select', 'options' => ['nonaktif', 'aktif'], 'default' => 'nonaktif', 'group' => 'Notifikasi', 'hint' => 'Kirim salinan pengingat dan pemberitahuan penting ke alamat email pengguna. Memerlukan konfigurasi SMTP yang aktif di server.'],
+        ['key' => 'notifikasi.browser_push_aktif', 'label' => 'Notifikasi Browser (Background Push)', 'type' => 'select', 'options' => ['aktif', 'nonaktif'], 'default' => 'aktif', 'group' => 'Notifikasi', 'hint' => 'Kirim notifikasi push langsung ke browser pengguna meskipun situs web SIGMA sedang tidak dibuka.'],
     ];
 
     /**
@@ -52,6 +53,7 @@ class PengaturanIndex extends Component
             'values.lampiran.max_kb' => ['required', 'integer', 'min:100', 'max:51200'],
             'values.keuangan.mode' => ['required', 'in:atas_nama,langsung'],
             'values.notifikasi.email_aktif' => ['required', 'in:nonaktif,aktif'],
+            'values.notifikasi.browser_push_aktif' => ['required', 'in:aktif,nonaktif'],
         ];
     }
 
@@ -69,6 +71,7 @@ class PengaturanIndex extends Component
             'values.lampiran.max_kb' => 'Ukuran Maks Lampiran',
             'values.keuangan.mode' => 'Mode Keuangan',
             'values.notifikasi.email_aktif' => 'Notifikasi Email',
+            'values.notifikasi.browser_push_aktif' => 'Notifikasi Browser (Background Push)',
         ];
     }
 

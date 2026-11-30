@@ -21,8 +21,10 @@ use Carbon\Carbon;
 use Database\Seeders\MasterDataSeeder;
 use Database\Seeders\UserSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 use Tests\TestCase;
 
@@ -196,10 +198,19 @@ class NotificationTest extends TestCase
             'type' => 'anggaran_berubah_status',
         ]);
 
+        // Verifikasi semua akun aktif Keuangan (termasuk Manager Keuangan) menerima notifikasi saat masuk diketahui_kadiv
+        $managerKeu = User::where('username', 'rochadi.kohar')->firstOrFail();
+        $this->assertDatabaseHas('notifications', [
+            'notifiable_id' => $managerKeu->id,
+            'type' => 'dokumen_menunggu_tindakan',
+        ]);
+
         // Cairkan
+        Storage::fake('local');
         $pencairan = $workflow->cairkan($permohonan, $this->financeUser, [
             'no_ppd' => 'PPD-2026-999',
             'tgl_cair' => now()->toDateString(),
+            'bukti_transfer' => UploadedFile::fake()->create('bukti-tf.pdf', 100, 'application/pdf'),
         ]);
 
         $this->assertDatabaseHas('notifications', [
@@ -218,9 +229,12 @@ class NotificationTest extends TestCase
         $workflow->submit($permohonan);
         $workflow->approve($permohonan, $this->managerUser);
         $workflow->approve($permohonan, $this->kadivUser);
+        $workflow->approve($permohonan, $this->financeUser);
+        Storage::fake('local');
         $pencairan = $workflow->cairkan($permohonan, $this->financeUser, [
             'no_ppd' => 'PPD-2026-777',
             'tgl_cair' => now()->toDateString(),
+            'bukti_transfer' => UploadedFile::fake()->create('bukti-tf.pdf', 100, 'application/pdf'),
         ]);
 
         $ump = $pencairan->ump;
@@ -268,9 +282,12 @@ class NotificationTest extends TestCase
         $workflow->submit($permohonan);
         $workflow->approve($permohonan, $this->managerUser);
         $workflow->approve($permohonan, $this->kadivUser);
+        $workflow->approve($permohonan, $this->financeUser);
+        Storage::fake('local');
         $pencairan = $workflow->cairkan($permohonan, $this->financeUser, [
             'no_ppd' => 'PPD-2026-888',
             'tgl_cair' => now()->toDateString(),
+            'bukti_transfer' => UploadedFile::fake()->create('bukti-tf.pdf', 100, 'application/pdf'),
         ]);
 
         $ump = $pencairan->ump;
@@ -472,6 +489,63 @@ class NotificationTest extends TestCase
         $this->assertDatabaseHas('notifications', [
             'notifiable_id' => $secondKadivKeu->id,
             'type' => 'permohonan_tertunda',
+        ]);
+
+        // Manager Keuangan aktif juga menerima pengingat pada tahap diketahui_kadiv
+        $managerKeu = User::where('username', 'rochadi.kohar')->firstOrFail();
+        $this->assertDatabaseHas('notifications', [
+            'notifiable_id' => $managerKeu->id,
+            'type' => 'permohonan_tertunda',
+        ]);
+    }
+
+    public function test_permohonan_remind_notifies_tu_and_kadiv_on_menunggu_tu_and_menunggu_kadiv(): void
+    {
+        Setting::set('permohonan.pengingat_hari', 2);
+
+        $pmhTu = Permohonan::create([
+            'no_pengajuan' => 'REM-TU-001',
+            'unit_id' => $this->unitKlm->id,
+            'user_id' => $this->managerUser->id,
+            'pengusul_id' => $this->managerUser->id,
+            'kode_anggaran_id' => null,
+            'program' => 'Program Non TU',
+            'nama_kegiatan' => 'Tertunda Pos Anggaran TU',
+            'tgl_mulai' => now()->toDateString(),
+            'sumber_dana_id' => $this->sumberDana->id,
+            'status' => 'menunggu_tu',
+            'total_diminta' => 3000000,
+        ]);
+        Permohonan::where('id', $pmhTu->id)->update(['updated_at' => now()->subDays(3)]);
+
+        $supervisor = User::where('username', 'anas.priyogi')->firstOrFail();
+        $pmhKadiv = Permohonan::create([
+            'no_pengajuan' => 'REM-KADIV-001',
+            'unit_id' => $this->unitKlm->id,
+            'user_id' => $supervisor->id,
+            'pengusul_id' => $supervisor->id,
+            'kode_anggaran_id' => $this->leafNode->id,
+            'program' => 'Program SPV',
+            'nama_kegiatan' => 'Tertunda Pemeriksaan Kadiv',
+            'tgl_mulai' => now()->toDateString(),
+            'sumber_dana_id' => $this->sumberDana->id,
+            'status' => 'menunggu_kadiv',
+            'total_diminta' => 1000000,
+        ]);
+        Permohonan::where('id', $pmhKadiv->id)->update(['updated_at' => now()->subDays(3)]);
+
+        $this->artisan('permohonan:remind')->assertExitCode(0);
+
+        $this->assertDatabaseHas('notifications', [
+            'notifiable_id' => $this->staffUser->id,
+            'type' => 'permohonan_tertunda',
+            'dedup_key' => "pengingat_permohonan_{$pmhTu->id}_menunggu_tu",
+        ]);
+
+        $this->assertDatabaseHas('notifications', [
+            'notifiable_id' => $this->kadivUser->id,
+            'type' => 'permohonan_tertunda',
+            'dedup_key' => "pengingat_permohonan_{$pmhKadiv->id}_menunggu_kadiv",
         ]);
     }
 }

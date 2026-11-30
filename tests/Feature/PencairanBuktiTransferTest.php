@@ -139,11 +139,12 @@ class PencairanBuktiTransferTest extends TestCase
         ]);
     }
 
-    public function test_cairkan_without_bukti_transfer_then_upload_and_replace_increments_version(): void
+    public function test_cairkan_requires_bukti_transfer_and_replace_increments_version(): void
     {
         Storage::fake('local');
         Storage::fake('public');
 
+        // 1. Livewire submitCairkan tanpa buktiTransferFile wajib ditolak validasi
         Livewire::actingAs($this->financeUser)
             ->test(PermohonanDetail::class, ['id' => $this->permohonan->id])
             ->call('openCairkanModal')
@@ -151,52 +152,70 @@ class PencairanBuktiTransferTest extends TestCase
             ->set('tglCair', '2026-11-24')
             ->set('pjId', $this->managerUser->id)
             ->call('submitCairkan')
-            ->assertHasNoErrors();
+            ->assertHasErrors(['buktiTransferFile' => 'required']);
 
-        $pencairan = Pencairan::where('no_ppd', 'PPD/202611/9002')->firstOrFail();
-        $this->assertNull($pencairan->buktiTransfer);
+        $this->assertDatabaseMissing('pencairan', ['no_ppd' => 'PPD/202611/9002']);
 
-        // Unggah susulan lewat halaman PencairanIndex (versi 1)
+        // 2. Terbitkan PPD dengan Bukti TF awal (versi 1)
         $firstFile = UploadedFile::fake()->image('slip-transfer-v1.jpg');
 
         Livewire::actingAs($this->financeUser)
-            ->test(PencairanIndex::class)
-            ->assertSee('Belum Ada Bukti TF')
-            ->call('bukaModalBuktiTransfer', $pencairan->id)
+            ->test(PermohonanDetail::class, ['id' => $this->permohonan->id])
+            ->call('openCairkanModal')
+            ->set('noPpd', 'PPD/202611/9002')
+            ->set('tglCair', '2026-11-24')
+            ->set('pjId', $this->managerUser->id)
             ->set('buktiTransferFile', $firstFile)
-            ->call('simpanBuktiTransfer')
-            ->assertHasNoErrors()
-            ->assertSee('Lihat Bukti TF')
-            ->assertSee('Ganti TF');
+            ->call('submitCairkan')
+            ->assertHasNoErrors();
 
-        $v1 = $pencairan->fresh()->buktiTransfer;
+        $pencairan = Pencairan::where('no_ppd', 'PPD/202611/9002')->firstOrFail();
+        $v1 = $pencairan->buktiTransfer;
         $this->assertNotNull($v1);
         $this->assertSame(1, $v1->version);
         $this->assertSame('slip-transfer-v1.jpg', $v1->original_name);
         Storage::disk('local')->assertExists($v1->path);
 
-        // Perbarui lewat halaman PermohonanDetail (versi 2)
-        $secondFile = UploadedFile::fake()->create('slip-transfer-v2.pdf', 300, 'application/pdf');
+        // 3. Perbarui lewat halaman PencairanIndex (versi 2) oleh Keuangan
+        $replaceFromIndex = UploadedFile::fake()->image('slip-transfer-v2.png');
+
+        Livewire::actingAs($this->financeUser)
+            ->test(PencairanIndex::class)
+            ->assertSee('Lihat Bukti TF')
+            ->assertSee('Ganti TF')
+            ->call('bukaModalBuktiTransfer', $pencairan->id)
+            ->set('buktiTransferFile', $replaceFromIndex)
+            ->call('simpanBuktiTransfer')
+            ->assertHasNoErrors();
+
+        $v2 = $pencairan->fresh()->buktiTransfer;
+        $this->assertNotNull($v2);
+        $this->assertSame(2, $v2->version);
+        $this->assertSame('slip-transfer-v2.png', $v2->original_name);
+        Storage::disk('local')->assertExists($v2->path);
+
+        // 4. Perbarui lewat halaman PermohonanDetail (versi 3) oleh Petugas TU
+        $thirdFile = UploadedFile::fake()->create('slip-transfer-v3.pdf', 300, 'application/pdf');
 
         Livewire::actingAs($this->petugasUser)
             ->test(PermohonanDetail::class, ['id' => $this->permohonan->id])
             ->assertSee('Lihat Bukti Transfer')
             ->call('openBuktiTransferModal')
-            ->set('buktiTransferUpload', $secondFile)
+            ->set('buktiTransferUpload', $thirdFile)
             ->call('submitBuktiTransfer')
             ->assertHasNoErrors();
 
         $pencairan->refresh();
         $latest = $pencairan->buktiTransfer;
         $this->assertNotNull($latest);
-        $this->assertSame(2, $latest->version);
-        $this->assertSame('slip-transfer-v2.pdf', $latest->original_name);
+        $this->assertSame(3, $latest->version);
+        $this->assertSame('slip-transfer-v3.pdf', $latest->original_name);
         $this->assertSame($this->petugasUser->id, $latest->uploaded_by);
         Storage::disk('local')->assertExists($latest->path);
 
-        // Pastikan versi lama masih tersimpan untuk riwayat audit dan latestOfMany memilih versi 2
-        $this->assertSame(2, $pencairan->lampiran()->where('jenis', 'bukti_transfer')->count());
-        $this->assertSame(2, AuditLog::where('action', 'pencairan.bukti_transfer_uploaded')
+        // Pastikan versi lama masih tersimpan untuk riwayat audit dan latestOfMany memilih versi 3
+        $this->assertSame(3, $pencairan->lampiran()->where('jenis', 'bukti_transfer')->count());
+        $this->assertSame(3, AuditLog::where('action', 'pencairan.bukti_transfer_uploaded')
             ->where('entity_id', $pencairan->id)
             ->count());
 
@@ -221,7 +240,7 @@ class PencairanBuktiTransferTest extends TestCase
             ->assertSee(route('lampiran.show', $latest->id));
     }
 
-    public function test_plain_unit_user_and_cancelled_ppd_cannot_upload_bukti_transfer(): void
+    public function test_plain_unit_user_is_read_only_on_pencairan_index_and_cannot_void_or_upload(): void
     {
         Storage::fake('local');
 
@@ -229,14 +248,34 @@ class PencairanBuktiTransferTest extends TestCase
         $pencairan = $workflow->cairkan($this->permohonan, $this->financeUser, [
             'no_ppd' => 'PPD/202611/9003',
             'tgl_cair' => '2026-11-24',
+            'bukti_transfer' => UploadedFile::fake()->create('bukti-awal.pdf', 120, 'application/pdf'),
         ]);
 
         $file = UploadedFile::fake()->create('ilegal.pdf', 120, 'application/pdf');
 
-        // Livewire PencairanIndex ditolak 403 untuk role unit biasa
+        // Livewire PencairanIndex menampilkan mode baca saja (tanpa Void & tanpa Ganti/Unggah Bukti TF)
+        // dan menolak aksi upload/void 403 untuk role unit biasa
         Livewire::actingAs($this->plainUser)
             ->test(PencairanIndex::class)
+            ->assertSee('Mode Baca Saja')
+            ->assertSee('Lihat Bukti TF')
+            ->assertDontSee('Ganti TF')
+            ->assertDontSee('Unggah Bukti TF')
+            ->assertDontSee('title="Void PPD"', false)
+            ->assertDontSee('bukaModalBatal(', false)
             ->call('bukaModalBuktiTransfer', $pencairan->id)
+            ->assertForbidden();
+
+        Livewire::actingAs($this->plainUser)
+            ->test(PencairanIndex::class)
+            ->call('bukaModalBatal', $pencairan->id)
+            ->assertForbidden();
+
+        Livewire::actingAs($this->plainUser)
+            ->test(PencairanIndex::class)
+            ->set('selectedPencairanId', $pencairan->id)
+            ->set('alasanBatal', 'Coba void ilegal')
+            ->call('prosesBatal')
             ->assertForbidden();
 
         // Livewire PermohonanDetail ditolak 403 untuk role unit biasa
@@ -245,10 +284,47 @@ class PencairanBuktiTransferTest extends TestCase
             ->call('openBuktiTransferModal')
             ->assertForbidden();
 
-        // Service layer juga menolak role unit biasa
+        // Service layer juga menolak void & upload oleh user biasa
+        try {
+            $workflow->batalkanPencairan($pencairan, $this->plainUser, 'Void ilegal dari service');
+            $this->fail('Seharusnya melempar RuntimeException untuk batalkanPencairan.');
+        } catch (RuntimeException $e) {
+            $this->assertStringContainsString('tidak berwenang', $e->getMessage());
+        }
+
         $this->expectException(RuntimeException::class);
         $this->expectExceptionMessage('tidak berwenang');
         $workflow->simpanBuktiTransfer($pencairan, $this->plainUser, $file);
+    }
+
+    public function test_tu_and_keuangan_can_upload_bukti_transfer_and_void_ppd_on_pencairan_index(): void
+    {
+        Storage::fake('local');
+
+        $workflow = new PermohonanWorkflow;
+        $pencairan = $workflow->cairkan($this->permohonan, $this->petugasUser, [
+            'no_ppd' => 'PPD/202611/9099',
+            'tgl_cair' => '2026-11-24',
+            'bukti_transfer' => UploadedFile::fake()->create('bukti-tu.pdf', 120, 'application/pdf'),
+        ]);
+
+        // TU dapat mengganti bukti transfer & me-void PPD melalui PencairanIndex
+        Livewire::actingAs($this->petugasUser)
+            ->test(PencairanIndex::class)
+            ->assertDontSee('Mode Baca Saja')
+            ->assertSee('Ganti TF')
+            ->assertSee('Void')
+            ->call('bukaModalBuktiTransfer', $pencairan->id)
+            ->set('buktiTransferFile', UploadedFile::fake()->image('revisi-tu.jpg'))
+            ->call('simpanBuktiTransfer')
+            ->assertHasNoErrors()
+            ->call('bukaModalBatal', $pencairan->id)
+            ->set('alasanBatal', 'Koreksi pencairan oleh Petugas TU')
+            ->call('prosesBatal')
+            ->assertHasNoErrors();
+
+        $this->assertSame('dibatalkan', $pencairan->fresh()->status);
+        $this->assertSame(2, $pencairan->fresh()->buktiTransfer->version);
     }
 
     public function test_uploading_bukti_transfer_to_cancelled_ppd_is_rejected(): void
@@ -259,6 +335,7 @@ class PencairanBuktiTransferTest extends TestCase
         $pencairan = $workflow->cairkan($this->permohonan, $this->financeUser, [
             'no_ppd' => 'PPD/202611/9004',
             'tgl_cair' => '2026-11-24',
+            'bukti_transfer' => UploadedFile::fake()->create('bukti-awal.pdf', 120, 'application/pdf'),
         ]);
 
         $workflow->batalkanPencairan($pencairan, $this->financeUser, 'Pembatalan uji coba');
@@ -338,10 +415,14 @@ class PencairanBuktiTransferTest extends TestCase
             ->call('submitCairkan')
             ->assertHasErrors(['buktiTransferFile' => 'mimes']);
 
-        // 2. Pada modal unggah susulan di PencairanIndex
-        $pencairan = (new PermohonanWorkflow)->cairkan($this->permohonan, $this->financeUser, [
+        // 2. Pada modal unggah susulan di PencairanIndex (misal PPD lama tanpa bukti transfer)
+        $pencairan = Pencairan::create([
+            'permohonan_id' => $this->permohonan->id,
             'no_ppd' => 'PPD/202611/9007',
             'tgl_cair' => '2026-11-24',
+            'jumlah' => 4500000,
+            'status' => 'dicairkan',
+            'dicairkan_oleh' => $this->financeUser->id,
         ]);
 
         Livewire::actingAs($this->financeUser)

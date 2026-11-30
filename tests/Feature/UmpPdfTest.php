@@ -14,6 +14,8 @@ use App\Services\PermohonanWorkflow;
 use Database\Seeders\MasterDataSeeder;
 use Database\Seeders\UserSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 class UmpPdfTest extends TestCase
@@ -70,9 +72,11 @@ class UmpPdfTest extends TestCase
             'jumlah_disetujui' => 5000000,
         ]);
 
+        Storage::fake('local');
         $pencairan = (new PermohonanWorkflow)->cairkan($permohonan, $this->financeUser, [
             'no_ppd' => 'PPD/KEU/2026/0300',
             'tgl_cair' => now()->toDateString(),
+            'bukti_transfer' => UploadedFile::fake()->create('bukti-tf.pdf', 100, 'application/pdf'),
         ]);
 
         $this->ump = Ump::where('pencairan_id', $pencairan->id)->firstOrFail();

@@ -20,6 +20,8 @@ use Carbon\Carbon;
 use Database\Seeders\MasterDataSeeder;
 use Database\Seeders\UserSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 use Maatwebsite\Excel\Facades\Excel;
 use RuntimeException;
@@ -42,6 +44,7 @@ class PencairanWorkflowTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        Storage::fake('local');
         $this->seed([
             MasterDataSeeder::class,
             UserSeeder::class,
@@ -95,6 +98,7 @@ class PencairanWorkflowTest extends TestCase
         $pencairan = $workflow->cairkan($this->permohonan, $this->financeUser, [
             'no_ppd' => 'PPD/KEU/2026/0001',
             'tgl_cair' => '2026-10-16',
+            'bukti_transfer' => $this->fakeBuktiTransfer(),
         ]);
 
         $this->assertDatabaseHas('pencairan', [
@@ -134,6 +138,7 @@ class PencairanWorkflowTest extends TestCase
         $pencairan = $workflow->cairkan($this->permohonan, $this->petugasUser, [
             'no_ppd' => 'PPD/KEU/2026/0002',
             'tgl_cair' => '2026-10-16',
+            'bukti_transfer' => $this->fakeBuktiTransfer(),
         ]);
 
         $this->assertDatabaseHas('pencairan', [
@@ -149,6 +154,7 @@ class PencairanWorkflowTest extends TestCase
         $workflow->cairkan($this->permohonan, $this->financeUser, [
             'no_ppd' => 'PPD/KEU/2026/0001',
             'tgl_cair' => '2026-10-16',
+            'bukti_transfer' => $this->fakeBuktiTransfer(),
         ]);
 
         $other = $this->makePermohonan('KLM-PMH-2026-9102');
@@ -158,6 +164,18 @@ class PencairanWorkflowTest extends TestCase
 
         $workflow->cairkan($other, $this->financeUser, [
             'no_ppd' => 'PPD/KEU/2026/0001',
+            'tgl_cair' => '2026-10-16',
+            'bukti_transfer' => $this->fakeBuktiTransfer(),
+        ]);
+    }
+
+    public function test_cairkan_without_bukti_transfer_fails(): void
+    {
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('Bukti transfer wajib diunggah');
+
+        (new PermohonanWorkflow)->cairkan($this->permohonan, $this->financeUser, [
+            'no_ppd' => 'PPD/KEU/2026/NO-BUKTI',
             'tgl_cair' => '2026-10-16',
         ]);
     }
@@ -172,6 +190,7 @@ class PencairanWorkflowTest extends TestCase
         (new PermohonanWorkflow)->cairkan($this->permohonan, $this->financeUser, [
             'no_ppd' => 'PPD/KEU/2026/0003',
             'tgl_cair' => '2026-10-16',
+            'bukti_transfer' => $this->fakeBuktiTransfer(),
         ]);
     }
 
@@ -183,6 +202,7 @@ class PencairanWorkflowTest extends TestCase
         (new PermohonanWorkflow)->cairkan($this->permohonan, $this->plainUser, [
             'no_ppd' => 'PPD/KEU/2026/0004',
             'tgl_cair' => '2026-10-16',
+            'bukti_transfer' => $this->fakeBuktiTransfer(),
         ]);
     }
 
@@ -194,6 +214,7 @@ class PencairanWorkflowTest extends TestCase
         (new PermohonanWorkflow)->cairkan($this->permohonan, $this->financeUser, [
             'no_ppd' => '   ',
             'tgl_cair' => '2026-10-16',
+            'bukti_transfer' => $this->fakeBuktiTransfer(),
         ]);
     }
 
@@ -202,6 +223,7 @@ class PencairanWorkflowTest extends TestCase
         $pencairan = (new PermohonanWorkflow)->cairkan($this->permohonan, $this->financeUser, [
             'no_ppd' => 'PPD/KEU/2026/0005',
             'tgl_cair' => '2026-10-16',
+            'bukti_transfer' => $this->fakeBuktiTransfer(),
         ]);
 
         $response = $this->actingAs($this->financeUser)->get("/pencairan/{$pencairan->id}/cetak-pdf");
@@ -216,6 +238,7 @@ class PencairanWorkflowTest extends TestCase
         $pencairan = (new PermohonanWorkflow)->cairkan($this->permohonan, $this->financeUser, [
             'no_ppd' => 'PPD/KEU/2026/0006',
             'tgl_cair' => '2026-10-16',
+            'bukti_transfer' => $this->fakeBuktiTransfer(),
         ]);
 
         $this->get("/pencairan/{$pencairan->id}/cetak-pdf")->assertRedirect(route('login'));
@@ -230,6 +253,7 @@ class PencairanWorkflowTest extends TestCase
             'no_ppd' => 'PPD/KEU/2026/PJ-TEST',
             'tgl_cair' => '2026-10-16',
             'pj_id' => $customPj->id,
+            'bukti_transfer' => $this->fakeBuktiTransfer(),
         ]);
 
         $ump = Ump::where('pencairan_id', $pencairan->id)->firstOrFail();
@@ -245,6 +269,7 @@ class PencairanWorkflowTest extends TestCase
             'no_ppd' => 'PPD/KEU/2026/PJ-STAFF-TEST',
             'tgl_cair' => '2026-10-16',
             'pj_id' => $staffUser->id,
+            'bukti_transfer' => $this->fakeBuktiTransfer(),
         ]);
 
         $ump = Ump::where('pencairan_id', $pencairan->id)->firstOrFail();
@@ -259,6 +284,7 @@ class PencairanWorkflowTest extends TestCase
         $pencairan = $workflow->cairkan($p2, $this->financeUser, [
             'no_ppd' => 'PPD/KEU/2026/NO-PJ',
             'tgl_cair' => '2026-10-16',
+            'bukti_transfer' => $this->fakeBuktiTransfer(),
         ]);
 
         $ump = Ump::where('pencairan_id', $pencairan->id)->firstOrFail();
@@ -271,6 +297,7 @@ class PencairanWorkflowTest extends TestCase
         $pencairan = $workflow->cairkan($this->permohonan, $this->financeUser, [
             'no_ppd' => 'PPD/KEU/2026/BATAL-TEST',
             'tgl_cair' => '2026-10-16',
+            'bukti_transfer' => $this->fakeBuktiTransfer(),
         ]);
 
         $batal = $workflow->batalkanPencairan($pencairan, $this->financeUser, 'Salah input nomor dan rekening');
@@ -287,6 +314,7 @@ class PencairanWorkflowTest extends TestCase
         $workflow->cairkan($this->permohonan, $this->financeUser, [
             'no_ppd' => 'PPD/KEU/2026/INDEX-TEST',
             'tgl_cair' => '2026-10-16',
+            'bukti_transfer' => $this->fakeBuktiTransfer(),
         ]);
 
         Livewire::actingAs($this->financeUser)
@@ -304,6 +332,7 @@ class PencairanWorkflowTest extends TestCase
         $workflow->cairkan($this->permohonan, $this->financeUser, [
             'no_ppd' => 'PPD/202610/0001',
             'tgl_cair' => '2026-10-15',
+            'bukti_transfer' => $this->fakeBuktiTransfer(),
         ]);
 
         Excel::fake();
@@ -338,6 +367,7 @@ class PencairanWorkflowTest extends TestCase
         $this->assertSame($this->managerUser->id, $component->get('pjId'));
         // Allow custom input as required by Gambaran & Flow line 48
         $component->set('noPpd', 'PPD-CUSTOM-2026-9999')
+            ->set('buktiTransferFile', $this->fakeBuktiTransfer())
             ->call('submitCairkan');
 
         $this->assertDatabaseHas('pencairan', [
@@ -444,6 +474,7 @@ class PencairanWorkflowTest extends TestCase
         $pencairan = (new PermohonanWorkflow)->cairkan($pChild, $this->financeUser, [
             'no_ppd' => 'PPD/KEU/2026/KADIV-AUTO',
             'tgl_cair' => '2026-11-24',
+            'bukti_transfer' => $this->fakeBuktiTransfer(),
         ]);
 
         $ump = Ump::where('pencairan_id', $pencairan->id)->firstOrFail();
@@ -494,8 +525,14 @@ class PencairanWorkflowTest extends TestCase
         $pencairan = (new PermohonanWorkflow)->cairkan($pMgr, $this->financeUser, [
             'no_ppd' => 'PPD/KEU/2026/MGR-AUTO',
             'tgl_cair' => '2026-11-24',
+            'bukti_transfer' => $this->fakeBuktiTransfer(),
         ]);
         $this->assertSame($mgrKeluar->id, $pencairan->ump->pj_id);
+    }
+
+    protected function fakeBuktiTransfer(): UploadedFile
+    {
+        return UploadedFile::fake()->create('bukti-tf.pdf', 100, 'application/pdf');
     }
 
     protected function makePermohonan(string $noPengajuan): Permohonan

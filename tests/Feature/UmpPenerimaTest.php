@@ -91,11 +91,14 @@ class UmpPenerimaTest extends TestCase
             'jumlah_disetujui' => 5000000,
         ]);
 
+        Storage::fake('local');
+
         $pencairan = (new PermohonanWorkflow)->cairkan($this->permohonan, $this->tuUser, [
             'no_ppd' => 'PPD/KEU/2026/0200',
             'tgl_cair' => now()->toDateString(),
             'pj_id' => $this->pjUser->id,
             'penerima_ids' => [$this->penerimaA->id, $this->penerimaB->id],
+            'bukti_transfer' => UploadedFile::fake()->create('bukti-tf.pdf', 100, 'application/pdf'),
         ]);
 
         $this->ump = Ump::where('pencairan_id', $pencairan->id)->firstOrFail();
@@ -330,11 +333,14 @@ class UmpPenerimaTest extends TestCase
             'jumlah_disetujui' => 2000000,
         ]);
 
+        Storage::fake('local');
+
         Livewire::actingAs($this->tuUser)
             ->test(PermohonanDetail::class, ['id' => $permohonan->id])
             ->call('openCairkanModal')
             ->assertSee('Penerima Dana')
             ->set('penerimaIds', [$this->penerimaA->id, $this->penerimaB->id])
+            ->set('buktiTransferFile', UploadedFile::fake()->create('bukti-tf.pdf', 100, 'application/pdf'))
             ->call('submitCairkan')
             ->assertHasNoErrors();
 

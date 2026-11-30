@@ -17,8 +17,13 @@ class PencairanPdfController extends Controller
             'permohonan.sumberDana',
             'permohonan.items.asnaf',
             'permohonan.items.programUtama',
-            'permohonan.approvals',
+            'permohonan.approvals.approver',
+            'permohonan.approvals.expectedSigner.leveling',
+            'permohonan.approvals.recordedBy',
             'ump.pj.leveling',
+            'ump.approvals.approver',
+            'ump.approvals.expectedSigner.leveling',
+            'ump.approvals.recordedBy',
         ])->findOrFail($id);
 
         $logoPath = public_path('images/logo-alazhar.png');

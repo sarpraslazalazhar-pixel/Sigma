@@ -20,6 +20,64 @@
         </div>
     </div>
 
+    {{-- Pengingat Tanda Tangan Digital Tertunda --}}
+    @if ($pendingSignatureReminders->isNotEmpty())
+        <div class="p-4 sm:p-5 rounded-2xl bg-amber-50 border-2 border-amber-300 shadow-xs space-y-3">
+            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                <div class="flex items-start gap-3">
+                    <span class="w-9 h-9 rounded-xl bg-amber-200 text-amber-900 flex items-center justify-center shrink-0">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
+                        </svg>
+                    </span>
+                    <div>
+                        <h2 class="text-xs sm:text-sm font-bold text-amber-950">
+                            Pengingat: {{ $pendingSignatureReminders->count() }} Dokumen Menunggu Tanda Tangan Digital Anda
+                        </h2>
+                        <p class="text-xs text-amber-900 mt-0.5">
+                            Dokumen berikut telah diajukan/disetujui melalui Petugas TU. Mohon konfirmasi tanda tangan digital Anda untuk cetak PDF.
+                        </p>
+                    </div>
+                </div>
+                @if (! auth()->user()?->hasDigitalSignature())
+                    <a
+                        href="{{ route('profile') }}"
+                        wire:navigate
+                        class="min-h-[38px] px-4 py-2 rounded-full bg-amber-700 hover:bg-amber-800 text-white text-xs font-semibold shadow-2xs transition-colors inline-flex items-center shrink-0 self-start sm:self-auto"
+                    >
+                        Unggah TTD (354&times;236 px) di Profil
+                    </a>
+                @endif
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                @foreach ($pendingSignatureReminders as $remApproval)
+                    @php
+                        $remDoc = $remApproval->approvable;
+                        $remIsUmp = $remDoc instanceof \App\Models\Ump;
+                        $remNo = $remIsUmp ? ($remDoc->pencairan?->no_ppd ?? 'Laporan') : ($remDoc?->no_pengajuan ?? 'Permohonan');
+                        $remTitle = $remIsUmp ? ($remDoc->tujuan ?? '-') : ($remDoc?->nama_kegiatan ?? '-');
+                        $remUrl = $remIsUmp ? route('ump.detail', $remDoc->id) : route('permohonan.detail', $remDoc->id);
+                        $remStage = (new \App\Services\DigitalSignatureService)->labelTahap($remApproval);
+                    @endphp
+                    <a
+                        href="{{ $remUrl }}"
+                        wire:navigate
+                        class="p-3 rounded-xl bg-white border border-amber-200 hover:border-amber-400 flex items-center justify-between gap-2.5 transition-colors"
+                    >
+                        <div class="min-w-0">
+                            <div class="flex items-center gap-1.5">
+                                <span class="font-mono text-xs font-bold text-[#0F2F57] truncate">{{ $remNo }}</span>
+                                <span class="px-1.5 py-0.5 rounded-full text-[9px] font-semibold bg-amber-100 text-amber-800 shrink-0">{{ $remStage }}</span>
+                            </div>
+                            <p class="text-[11px] text-slate-600 truncate mt-0.5">{{ $remTitle }}</p>
+                        </div>
+                        <span class="text-xs font-semibold text-[#1E60D5] shrink-0">TTD &rarr;</span>
+                    </a>
+                @endforeach
+            </div>
+        </div>
+    @endif
+
     {{-- Filter Bar --}}
     <div class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-xs space-y-3">
         <div class="flex items-center justify-between pb-2 border-b border-slate-100">

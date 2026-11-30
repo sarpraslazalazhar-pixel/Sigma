@@ -32,6 +32,27 @@ class NotificationService
         }
 
         static::kirimEmailJikaAktif($penerima, $type, $data);
+        static::kirimBrowserPushJikaAktif($penerima, $type, $data);
+    }
+
+    protected static function kirimBrowserPushJikaAktif(User $penerima, string $type, array $data): void
+    {
+        rescue(function () use ($penerima, $type, $data): void {
+            $webPush = app(WebPushService::class);
+
+            if (! $webPush->isEnabled()) {
+                return;
+            }
+
+            if (! $penerima->pushSubscriptions()->exists()) {
+                return;
+            }
+
+            $payload = $webPush->buildPayloadFromNotification($penerima, $type, $data);
+            $webPush->sendToUser($penerima, $payload);
+        }, function (\Throwable $e) use ($penerima): void {
+            Log::warning("Gagal mengirim browser push notification ke user #{$penerima->id}: {$e->getMessage()}");
+        }, report: false);
     }
 
     protected static function kirimEmailJikaAktif(User $penerima, string $type, array $data): void

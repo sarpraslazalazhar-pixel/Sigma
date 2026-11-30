@@ -1,0 +1,24 @@
+{
+    "name": "SIGMA LAZ Al-Azhar",
+    "short_name": "SIGMA",
+    "description": "Sistem Informasi & Monitoring Anggaran LAZ Al-Azhar",
+    "start_url": "/dashboard",
+    "scope": "/",
+    "display": "standalone",
+    "theme_color": "#0F2F57",
+    "background_color": "#F8FAFC",
+    "icons": [
+        {
+            "src": "/favicon.png",
+            "sizes": "192x192",
+            "type": "image/png",
+            "purpose": "any"
+        },
+        {
+            "src": "/favicon.png",
+            "sizes": "512x512",
+            "type": "image/png",
+            "purpose": "any"
+        }
+    ]
+}

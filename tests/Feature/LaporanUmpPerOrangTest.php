@@ -18,6 +18,8 @@ use App\Services\UmpWorkflow;
 use Database\Seeders\MasterDataSeeder;
 use Database\Seeders\UserSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 use Tests\TestCase;
 
@@ -127,11 +129,13 @@ class LaporanUmpPerOrangTest extends TestCase
             'jumlah_disetujui' => $jumlah,
         ]);
 
+        Storage::fake('local');
         $pencairan = (new PermohonanWorkflow)->cairkan($permohonan, $this->tuUser, [
             'no_ppd' => $noPpd,
             'tgl_cair' => $tglCair,
             'pj_id' => $pj->id,
             'penerima_ids' => $penerimaIds,
+            'bukti_transfer' => UploadedFile::fake()->create('bukti-tf.pdf', 100, 'application/pdf'),
         ]);
 
         return $pencairan->ump()->firstOrFail();

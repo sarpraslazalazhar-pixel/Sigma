@@ -1,4 +1,22 @@
-<div class="relative" x-data @click.outside="if ($wire.showDropdown) $wire.closeDropdown()" @keydown.escape.window="if ($wire.showDropdown) $wire.closeDropdown()">
+<div
+    class="relative"
+    wire:poll.45s="refreshCount"
+    x-data="{
+        push: window.SigmaPush ? window.SigmaPush.getState() : {
+            initialized: false,
+            supported: false,
+            secureContext: false,
+            serverEnabled: true,
+            permission: 'default',
+            subscribed: false,
+            busy: false,
+        }
+    }"
+    x-init="if (window.SigmaPush) { push = window.SigmaPush.getState(); }"
+    @sigma-push-state.window="push = $event.detail"
+    @click.outside="if ($wire.showDropdown) $wire.closeDropdown()"
+    @keydown.escape.window="if ($wire.showDropdown) $wire.closeDropdown()"
+>
     {{-- Trigger Bell Button --}}
     <button
         type="button"
@@ -85,6 +103,12 @@
                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
                                     </svg>
                                 </div>
+                            @elseif (in_array($notification->type, ['konfirmasi_tanda_tangan', 'reminder_tanda_tangan'], true))
+                                <div class="w-8 h-8 rounded-full bg-indigo-100 text-indigo-700 flex items-center justify-center">
+                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
+                                    </svg>
+                                </div>
                             @else
                                 <div class="w-8 h-8 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center">
                                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -120,6 +144,64 @@
                         <p class="text-xs text-slate-500 font-medium">Belum ada notifikasi</p>
                     </div>
                 @endforelse
+            </div>
+
+            {{-- Footer Panel Ringkas: Notifikasi Browser --}}
+            <div class="px-4 py-3 bg-slate-50 border-t border-slate-100 flex items-center justify-between gap-2">
+                <div class="min-w-0">
+                    <p class="text-[11px] font-bold text-slate-800">Notifikasi Browser</p>
+                    <p class="text-[10px] text-slate-500 truncate">
+                        <template x-if="!push.supported">
+                            <span>Tidak didukung browser ini</span>
+                        </template>
+                        <template x-if="push.supported && !push.secureContext">
+                            <span class="text-amber-700 font-semibold">Butuh HTTPS / localhost</span>
+                        </template>
+                        <template x-if="push.supported && push.secureContext && !push.serverEnabled">
+                            <span class="text-slate-500">Dinonaktifkan sistem</span>
+                        </template>
+                        <template x-if="push.supported && push.secureContext && push.serverEnabled && push.permission === 'denied'">
+                            <span class="text-rose-700 font-semibold">Diblokir browser</span>
+                        </template>
+                        <template x-if="push.supported && push.secureContext && push.serverEnabled && push.permission !== 'denied' && push.subscribed">
+                            <span class="text-emerald-700 font-semibold">Aktif (Background Push)</span>
+                        </template>
+                        <template x-if="push.supported && push.secureContext && push.serverEnabled && push.permission !== 'denied' && !push.subscribed">
+                            <span class="text-amber-700 font-semibold">Belum Aktif</span>
+                        </template>
+                    </p>
+                </div>
+
+                <div class="flex items-center gap-1.5 shrink-0">
+                    <template x-if="push.supported && push.secureContext && push.serverEnabled && push.permission !== 'denied' && !push.subscribed">
+                        <button
+                            type="button"
+                            @click="window.SigmaPush?.enable()"
+                            :disabled="push.busy"
+                            class="px-2.5 py-1 rounded-full bg-[#1E60D5] hover:bg-[#0F2F57] text-white text-[10px] font-semibold transition-colors cursor-pointer disabled:opacity-50"
+                        >
+                            Aktifkan
+                        </button>
+                    </template>
+                    <template x-if="push.supported && push.secureContext && push.serverEnabled && push.subscribed">
+                        <button
+                            type="button"
+                            @click="window.SigmaPush?.sendTest()"
+                            :disabled="push.busy"
+                            class="px-2.5 py-1 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-semibold transition-colors cursor-pointer disabled:opacity-50"
+                        >
+                            Tes Notif
+                        </button>
+                    </template>
+                    <a
+                        href="{{ route('profile') }}"
+                        wire:navigate
+                        @click="$wire.closeDropdown()"
+                        class="px-2.5 py-1 rounded-full border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 text-[10px] font-semibold transition-colors"
+                    >
+                        Kelola
+                    </a>
+                </div>
             </div>
         </div>
     @endif

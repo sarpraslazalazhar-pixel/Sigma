@@ -42,7 +42,7 @@
             </div>
 
             @if ($isWaitingVerification && $canOpenVerification)
-                <a href="{{ route('keuangan.verifikasi') }}" wire:navigate
+                <a href="{{ route('keuangan.verifikasi', ['tab' => 'laporan']) }}" wire:navigate
                     class="inline-flex min-h-[44px] shrink-0 items-center justify-center rounded-full bg-[#0F2F57] px-5 text-xs font-semibold text-white hover:bg-[#1E60D5] transition-colors">
                     Buka Verifikasi Keuangan
                 </a>

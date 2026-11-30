@@ -59,8 +59,10 @@
                 >
                     <option value="">Semua Status</option>
                     <option value="draft">Draft</option>
+                    <option value="menunggu_tu">Menunggu Pos Anggaran TU</option>
                     <option value="diajukan">Menunggu Persetujuan</option>
-                    <option value="diketahui_kadiv">Menunggu Persetujuan Akhir</option>
+                    <option value="menunggu_kadiv">Menunggu Pemeriksaan Kadiv</option>
+                    <option value="diketahui_kadiv">Menunggu Persetujuan Keuangan</option>
                     <option value="disetujui_keuangan">Disetujui Keuangan</option>
                     <option value="perlu_perbaikan">Perlu Perbaikan</option>
                     <option value="ditolak">Ditolak</option>
@@ -127,8 +129,8 @@
                     </div>
                     <div class="flex items-center justify-between text-slate-600">
                         <span class="text-slate-400">Pos Anggaran:</span>
-                        <span class="font-mono text-slate-800 font-medium truncate max-w-[200px]" title="{{ $item->kodeAnggaran?->nama }}">
-                            {{ $item->kodeAnggaran?->kode }} - {{ $item->kodeAnggaran?->nama }}
+                        <span class="font-mono text-slate-800 font-medium truncate max-w-[200px]" title="{{ $item->kodeAnggaran?->nama ?? 'Belum ditetapkan TU' }}">
+                            {{ $item->kodeAnggaran ? ($item->kodeAnggaran->kode . ' - ' . $item->kodeAnggaran->nama) : 'Belum ditetapkan TU' }}
                         </span>
                     </div>
                     <div class="flex items-center justify-between text-slate-600 pt-1 border-t border-slate-200/60">
@@ -200,8 +202,8 @@
                             <span class="font-semibold text-slate-900 block truncate" title="{{ $item->nama_kegiatan }}">
                                 {{ $item->nama_kegiatan }}
                             </span>
-                            <span class="text-[11px] text-slate-500 font-mono block truncate" title="{{ $item->kodeAnggaran?->nama }}">
-                                {{ $item->kodeAnggaran?->kode }} - {{ $item->kodeAnggaran?->nama }}
+                            <span class="text-[11px] text-slate-500 font-mono block truncate" title="{{ $item->kodeAnggaran?->nama ?? 'Belum ditetapkan TU' }}">
+                                {{ $item->kodeAnggaran ? ($item->kodeAnggaran->kode . ' - ' . $item->kodeAnggaran->nama) : 'Pos Anggaran: Belum ditetapkan TU' }}
                             </span>
                         </td>
                         <td class="py-3.5 px-3 whitespace-nowrap text-slate-600 tabular-nums">

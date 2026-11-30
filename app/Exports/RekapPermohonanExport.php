@@ -3,6 +3,7 @@
 namespace App\Exports;
 
 use App\Models\Permohonan;
+use App\Models\TahunAnggaran;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
 use Maatwebsite\Excel\Concerns\FromCollection;
@@ -30,8 +31,15 @@ class RekapPermohonanExport implements FromCollection, ShouldAutoSize, WithColum
 
     public function collection(): Collection
     {
+        $selectedTa = TahunAnggaran::find($this->tahunAnggaranId);
+
         $query = Permohonan::with(['unit', 'kodeAnggaran', 'sumberDana', 'user', 'approvals'])
-            ->whereHas('kodeAnggaran', fn ($q) => $q->where('tahun_anggaran_id', $this->tahunAnggaranId));
+            ->where(function ($sub) use ($selectedTa) {
+                $sub->whereHas('kodeAnggaran', fn ($q) => $q->where('tahun_anggaran_id', $this->tahunAnggaranId));
+                if ($selectedTa && $selectedTa->status === 'aktif') {
+                    $sub->orWhereNull('kode_anggaran_id');
+                }
+            });
 
         if ($this->unitId) {
             $query->where('unit_id', $this->unitId);
@@ -45,17 +53,24 @@ class RekapPermohonanExport implements FromCollection, ShouldAutoSize, WithColum
             $latestApproval = $p->approvals->sortByDesc('id')->first();
             $approver = $latestApproval ? ($latestApproval->signer_name.' ('.$latestApproval->tahap.')') : '-';
             $tgl = $p->submitted_at ? Carbon::parse($p->submitted_at)->format('d/m/Y') : ($p->created_at ? Carbon::parse($p->created_at)->format('d/m/Y') : '-');
+            $statusLabel = match ($p->status) {
+                'dibatalkan' => 'Void',
+                'menunggu_tu' => 'Menunggu Pos Anggaran TU',
+                'menunggu_kadiv' => 'Menunggu Pemeriksaan Kadiv',
+                'diketahui_kadiv' => 'Menunggu Persetujuan Keuangan',
+                default => ucfirst(str_replace('_', ' ', $p->status)),
+            };
 
             return [
                 'no_pengajuan' => $p->no_pengajuan,
                 'tanggal' => $tgl,
                 'unit' => $p->unit?->nama ?? '-',
-                'kode_anggaran' => $p->kodeAnggaran ? ($p->kodeAnggaran->kode.' - '.$p->kodeAnggaran->nama) : '-',
+                'kode_anggaran' => $p->kodeAnggaran ? ($p->kodeAnggaran->kode.' - '.$p->kodeAnggaran->nama) : 'Belum ditetapkan TU',
                 'nama_kegiatan' => $p->nama_kegiatan,
                 'sumber_dana' => $p->sumberDana?->nama ?? '-',
                 'nilai_diminta' => (int) $p->total_diminta,
                 'nilai_disetujui' => (int) ($p->total_disetujui ?? 0),
-                'status' => $p->status === 'dibatalkan' ? 'Void' : ucfirst(str_replace('_', ' ', $p->status)),
+                'status' => $statusLabel,
                 'approver_terakhir' => $approver,
             ];
         });

@@ -8,5 +8,5 @@ Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
 })->purpose('Display an inspiring quote');
 
-Schedule::command('ump:remind')->dailyAt('07:00');
-Schedule::command('permohonan:remind')->dailyAt('07:00');
+Schedule::command('ump:remind')->twiceDaily(7, 13);
+Schedule::command('permohonan:remind')->twiceDaily(7, 13);

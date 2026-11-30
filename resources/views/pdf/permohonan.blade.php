@@ -183,8 +183,9 @@
         }
 
         .sig-space {
-            height: 42px;
+            height: 48px;
             text-align: center;
+            padding-top: 2px;
         }
 
         .sig-badge {
@@ -242,13 +243,45 @@
         $workflowInstance = new \App\Services\PermohonanWorkflow;
         $latestSiklus = $workflowInstance->getCurrentCycle($permohonan);
         $approvalsByTahap = $permohonan->approvals->where('siklus', $latestSiklus)->keyBy('tahap');
-        $signerStep1 = $approvalsByTahap->get('kadiv') ?: $approvalsByTahap->get('atasan');
-        $signerStep2 = $approvalsByTahap->get('keuangan');
-
         $chain = $approvalChain ?? $workflowInstance->resolveApprovalChainForPermohonan($permohonan);
+
+        $isThreeStageChain = ($chain['mode'] ?? '') === 'supervisor' && ! empty($chain['step3']);
+        $signerStep1 = $isThreeStageChain
+            ? $approvalsByTahap->get('atasan')
+            : ($approvalsByTahap->get('kadiv') ?: $approvalsByTahap->get('atasan'));
+        $signerStep2 = $isThreeStageChain ? $approvalsByTahap->get('kadiv') : null;
+
         $skipStep1 = empty($chain['step1']);
         $step1Label = $chain['step1']['label'] ?? ($chain['mode'] === 'kadiv' ? 'Kepala Divisi (Pemohon)' : 'Pemeriksaan Tahap 1');
-        $step2Label = $chain['step2']['label'] ?? ($chain['auto_approve'] ? 'Kepala Divisi Keuangan (Otomatis)' : 'Penyetuju Akhir');
+        $step2Label = $isThreeStageChain
+            ? ($chain['step2']['label'] ?? 'Kepala Divisi')
+            : 'Pemeriksaan Tahap 2';
+
+        $sigService = new \App\Services\DigitalSignatureService;
+        $signerPemohonApproval = $approvalsByTahap->get('pemohon');
+        $pemohonFallback = ($permohonan->submitted_at && $permohonan->status !== 'draft') ? $permohonan->user : null;
+
+        $boxStep1 = $sigService->resolvePdfSignatureBox(
+            $signerStep1,
+            null,
+            '&#10003; Disetujui Digital',
+            '................................................',
+            $step1Label
+        );
+        $boxStep2 = $sigService->resolvePdfSignatureBox(
+            $signerStep2,
+            null,
+            '&#10003; Disetujui Digital',
+            '................................................',
+            $step2Label
+        );
+        $boxPemohon = $sigService->resolvePdfSignatureBox(
+            $signerPemohonApproval,
+            $pemohonFallback,
+            '&#10003; Diajukan Digital',
+            $permohonan->user?->name ?? '................................................',
+            $permohonan->user?->jabatan ?? 'Pemohon Anggaran'
+        );
     @endphp
 
     {{-- HEADER KOP SURAT --}}
@@ -383,82 +416,107 @@
                     <strong>TERPAKAI:</strong>
                     Rp {{ number_format($permohonan->total_disetujui ?? $permohonan->total_diminta, 0, ',', '.') }}
                     <span style="font-weight: normal; font-size: 7.5pt; color: #475569; margin-left: 10px;">
-                        (Plafon terikat pada pos anggaran {{ $permohonan->kodeAnggaran?->kode }})
+                        {{ $permohonan->kodeAnggaran ? "(Plafon terikat pada pos anggaran {$permohonan->kodeAnggaran->kode})" : '(Pos anggaran menunggu penetapan TU)' }}
                     </span>
                 </td>
             </tr>
         </tfoot>
     </table>
 
-    {{-- KOTAK TANDA TANGAN (3 KOLOM: Diperiksa Oleh, Disetujui Oleh, Dibuat Oleh) --}}
+    {{-- KOTAK TANDA TANGAN (Pemeriksa & Pemohon; tanpa kotak Keuangan) --}}
     <table class="signature-table">
         <tr>
-            {{-- Kiri: Diperiksa Oleh (Tahap 1 / Pemeriksa) --}}
-            <td class="sig-box">
-                @if (! $signerStep1 && $skipStep1)
-                    <div class="sig-header">PEMERIKSAAN TAHAP 1 (DILEWATI)</div>
-                    <div class="sig-space"></div>
-                    <div class="sig-name-muted">Tidak Diperlukan</div>
-                    <div class="sig-role">
-                        {{ $chain['mode'] === 'kadiv_keuangan' ? 'Pengajuan Kepala Divisi Keuangan' : 'Langsung ke Kepala Divisi Keuangan' }}
-                    </div>
-                    <div class="sig-date">Tgl: -</div>
-                @else
-                    <div class="sig-header">DIPERIKSA OLEH ({{ strtoupper($step1Label) }})</div>
+            @if ($isThreeStageChain)
+                <td class="sig-box" style="width: 33.33%;">
+                    <div class="sig-header">DIPERIKSA I ({{ strtoupper($step1Label) }})</div>
                     <div class="sig-space">
-                        @if ($signerStep1)
-                            <div class="sig-badge">&#10003; Disetujui Digital</div>
-                        @endif
+                        @include('pdf.partials.sig-content', ['box' => $boxStep1])
                     </div>
                     <div class="sig-name">
-                        {{ $signerStep1 ? $signerStep1->signer_name : '................................................' }}
+                        {{ $boxStep1['name'] }}
                     </div>
                     <div class="sig-role">
-                        {{ $signerStep1 ? $signerStep1->signer_jabatan : $step1Label }}
+                        {{ $boxStep1['jabatan'] ?: $step1Label }}
                     </div>
                     <div class="sig-date">
-                        Tgl: {{ $signerStep1 && $signerStep1->signed_at ? \Carbon\Carbon::parse($signerStep1->signed_at)->format('d/m/Y') : '......................' }}
+                        Tgl: {{ $boxStep1['date'] ? \Carbon\Carbon::parse($boxStep1['date'])->format('d/m/Y') : '......................' }}
                     </div>
-                @endif
-            </td>
-
-            {{-- Tengah: Disetujui Oleh (Tahap Akhir) --}}
-            <td class="sig-box">
-                <div class="sig-header">DISETUJUI OLEH ({{ strtoupper($step2Label) }})</div>
-                <div class="sig-space">
-                    @if ($signerStep2)
-                        <div class="sig-badge">&#10003; Disetujui Digital</div>
+                </td>
+                <td class="sig-box" style="width: 33.33%;">
+                    <div class="sig-header">DIPERIKSA II ({{ strtoupper($step2Label) }})</div>
+                    <div class="sig-space">
+                        @include('pdf.partials.sig-content', ['box' => $boxStep2])
+                    </div>
+                    <div class="sig-name">
+                        {{ $boxStep2['name'] }}
+                    </div>
+                    <div class="sig-role">
+                        {{ $boxStep2['jabatan'] ?: $step2Label }}
+                    </div>
+                    <div class="sig-date">
+                        Tgl: {{ $boxStep2['date'] ? \Carbon\Carbon::parse($boxStep2['date'])->format('d/m/Y') : '......................' }}
+                    </div>
+                </td>
+                <td class="sig-box" style="width: 33.33%;">
+                    <div class="sig-header">DIBUAT OLEH (PEMOHON)</div>
+                    <div class="sig-space">
+                        @include('pdf.partials.sig-content', ['box' => $boxPemohon])
+                    </div>
+                    <div class="sig-name">
+                        {{ $boxPemohon['name'] }}
+                    </div>
+                    <div class="sig-role">
+                        {{ $boxPemohon['jabatan'] ?: 'Pemohon Anggaran' }}
+                    </div>
+                    <div class="sig-date">
+                        Tgl: {{ $boxPemohon['date'] ? \Carbon\Carbon::parse($boxPemohon['date'])->format('d/m/Y') : ($permohonan->submitted_at ? $permohonan->submitted_at->format('d/m/Y') : ($permohonan->created_at ? $permohonan->created_at->format('d/m/Y') : '......................')) }}
+                    </div>
+                </td>
+            @else
+                {{-- Kiri: Diperiksa Oleh (Tahap 1 / Pemeriksa) --}}
+                <td class="sig-box" style="width: 50%;">
+                    @if (! $signerStep1 && $skipStep1)
+                        <div class="sig-header">PEMERIKSAAN TAHAP 1 (DILEWATI)</div>
+                        <div class="sig-space"></div>
+                        <div class="sig-name-muted">Tidak Diperlukan</div>
+                        <div class="sig-role">
+                            {{ $chain['mode'] === 'kadiv_keuangan' ? 'Pengajuan Kepala Divisi Keuangan' : 'Langsung ke Keuangan' }}
+                        </div>
+                        <div class="sig-date">Tgl: -</div>
+                    @else
+                        <div class="sig-header">DIPERIKSA OLEH ({{ strtoupper($step1Label) }})</div>
+                        <div class="sig-space">
+                            @include('pdf.partials.sig-content', ['box' => $boxStep1])
+                        </div>
+                        <div class="sig-name">
+                            {{ $boxStep1['name'] }}
+                        </div>
+                        <div class="sig-role">
+                            {{ $boxStep1['jabatan'] ?: $step1Label }}
+                        </div>
+                        <div class="sig-date">
+                            Tgl: {{ $boxStep1['date'] ? \Carbon\Carbon::parse($boxStep1['date'])->format('d/m/Y') : '......................' }}
+                        </div>
                     @endif
-                </div>
-                <div class="sig-name">
-                    {{ $signerStep2 ? $signerStep2->signer_name : '................................................' }}
-                </div>
-                <div class="sig-role">
-                    {{ $signerStep2 ? $signerStep2->signer_jabatan : $step2Label }}
-                </div>
-                <div class="sig-date">
-                    Tgl: {{ $signerStep2 && $signerStep2->signed_at ? \Carbon\Carbon::parse($signerStep2->signed_at)->format('d/m/Y') : '......................' }}
-                </div>
-            </td>
+                </td>
 
-            {{-- Kanan: Dibuat Oleh --}}
-            <td class="sig-box">
-                <div class="sig-header">DIBUAT OLEH (PEMOHON / PIC KEGIATAN)</div>
-                <div class="sig-space">
-                    @if ($permohonan->submitted_at && $permohonan->status !== 'draft')
-                        <div class="sig-badge">&#10003; Diajukan Digital</div>
-                    @endif
-                </div>
-                <div class="sig-name">
-                    {{ $permohonan->user?->name ?? '................................................' }}
-                </div>
-                <div class="sig-role">
-                    {{ $permohonan->user?->jabatan ?? 'Pemohon Anggaran' }}
-                </div>
-                <div class="sig-date">
-                    Tgl: {{ $permohonan->submitted_at ? $permohonan->submitted_at->format('d/m/Y') : ($permohonan->created_at ? $permohonan->created_at->format('d/m/Y') : '......................') }}
-                </div>
-            </td>
+                {{-- Kanan: Dibuat Oleh --}}
+                <td class="sig-box" style="width: 50%;">
+                    <div class="sig-header">DIBUAT OLEH (PEMOHON / PIC KEGIATAN)</div>
+                    <div class="sig-space">
+                        @include('pdf.partials.sig-content', ['box' => $boxPemohon])
+                    </div>
+                    <div class="sig-name">
+                        {{ $boxPemohon['name'] }}
+                    </div>
+                    <div class="sig-role">
+                        {{ $boxPemohon['jabatan'] ?: 'Pemohon Anggaran' }}
+                    </div>
+                    <div class="sig-date">
+                        Tgl: {{ $boxPemohon['date'] ? \Carbon\Carbon::parse($boxPemohon['date'])->format('d/m/Y') : ($permohonan->submitted_at ? $permohonan->submitted_at->format('d/m/Y') : ($permohonan->created_at ? $permohonan->created_at->format('d/m/Y') : '......................')) }}
+                    </div>
+                </td>
+            @endif
         </tr>
     </table>
 

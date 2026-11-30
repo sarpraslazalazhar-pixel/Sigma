@@ -9,11 +9,11 @@ use App\Services\PermohonanWorkflow;
 class PermohonanPolicy
 {
     /**
-     * Super-admin bypass: Admin memiliki akses ke seluruh operasi kecuali persetujuan permohonan (delegasi ke policy & workflow).
+     * Super-admin bypass: Admin memiliki akses ke seluruh operasi kecuali persetujuan & penetapan anggaran (delegasi ke policy & workflow).
      */
     public function before(User $user, string $ability): ?bool
     {
-        if (in_array($ability, ['approveKadiv', 'approveKeuangan'], true)) {
+        if (in_array($ability, ['approveKadiv', 'approveKeuangan', 'assignBudget'], true)) {
             return null;
         }
 
@@ -80,22 +80,42 @@ class PermohonanPolicy
     }
 
     /**
+     * Menetapkan Pos Anggaran oleh Petugas TU / Admin pada status menunggu_tu.
+     */
+    public function assignBudget(User $user, Permohonan $permohonan): bool
+    {
+        return (new PermohonanWorkflow)->canUserAssignBudget($user, $permohonan);
+    }
+
+    /**
      * Membatalkan permohonan dana.
      */
     public function cancel(User $user, Permohonan $permohonan): bool
     {
-        $isOwnerOrPengusul = $permohonan->user_id === $user->id
-            || $permohonan->pengusul_id === $user->id;
+        $workflow = new PermohonanWorkflow;
+        $allowedStatuses = ['draft', 'menunggu_tu', 'diajukan', 'menunggu_kadiv', 'diketahui_kadiv', 'perlu_perbaikan'];
 
-        return $isOwnerOrPengusul && in_array($permohonan->status, ['draft', 'diajukan', 'diketahui_kadiv', 'perlu_perbaikan'], true);
+        if (! in_array($permohonan->status, $allowedStatuses, true)) {
+            return false;
+        }
+
+        if ($permohonan->user_id === $user->id || $permohonan->pengusul_id === $user->id) {
+            return true;
+        }
+
+        if ($permohonan->status === 'menunggu_tu' && $workflow->canUserAssignBudget($user, $permohonan)) {
+            return true;
+        }
+
+        return $permohonan->status === 'diketahui_kadiv' && $workflow->canUserApprove($user, $permohonan);
     }
 
     /**
-     * Memeriksa dokumen pada tahap pertama (status diajukan).
+     * Memeriksa dokumen pada tahap pemeriksaan (status diajukan atau menunggu_kadiv).
      */
     public function approveKadiv(User $user, Permohonan $permohonan): bool
     {
-        if ($permohonan->status !== 'diajukan') {
+        if (! in_array($permohonan->status, ['diajukan', 'menunggu_kadiv'], true)) {
             return false;
         }
 
@@ -103,7 +123,7 @@ class PermohonanPolicy
     }
 
     /**
-     * Menyetujui dokumen pada tahap akhir (status diketahui_kadiv).
+     * Menyetujui dokumen pada tahap akhir Keuangan (status diketahui_kadiv).
      */
     public function approveKeuangan(User $user, Permohonan $permohonan): bool
     {

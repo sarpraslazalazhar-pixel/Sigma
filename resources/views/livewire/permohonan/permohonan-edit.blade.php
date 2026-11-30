@@ -118,20 +118,26 @@
                 {{-- Program (Nama Mata Anggaran) --}}
                 <div>
                     <label for="program" class="block text-xs font-semibold text-slate-700 mb-1">
-                        Program (Nama Mata Anggaran) *
+                        Program (Nama Mata Anggaran) {{ $isTu ? '*' : '' }}
                     </label>
-                    <input
-                        type="text"
-                        id="program"
-                        wire:model="program"
-                        readonly
-                        placeholder="Otomatis dari nama kode anggaran yang dipilih"
-                        class="w-full min-h-[44px] rounded-xl border border-slate-300 text-xs text-slate-800 px-3.5 py-2.5 bg-slate-50 cursor-default focus:border-[#1E60D5] focus:outline-hidden @error('program') border-red-500 @enderror"
-                        required
-                    />
-                    @error('program')
-                        <p class="text-xs text-red-600 mt-1">{{ $message }}</p>
-                    @enderror
+                    @if ($isTu)
+                        <input
+                            type="text"
+                            id="program"
+                            wire:model="program"
+                            readonly
+                            placeholder="Otomatis dari nama kode anggaran yang dipilih"
+                            class="w-full min-h-[44px] rounded-xl border border-slate-300 text-xs text-slate-800 px-3.5 py-2.5 bg-slate-50 cursor-default focus:border-[#1E60D5] focus:outline-hidden @error('program') border-red-500 @enderror"
+                            required
+                        />
+                        @error('program')
+                            <p class="text-xs text-red-600 mt-1">{{ $message }}</p>
+                        @enderror
+                    @else
+                        <div class="w-full min-h-[44px] rounded-xl border border-slate-200 text-xs text-slate-600 px-3.5 py-2.5 bg-slate-50 flex items-center">
+                            {{ $kode_anggaran_id ? ($program ?: '-') : 'Mengikuti Pos Anggaran (ditetapkan TU)' }}
+                        </div>
+                    @endif
                 </div>
 
                 {{-- Unit / Divisi --}}
@@ -263,109 +269,127 @@
                     @enderror
                 </div>
 
-                {{-- Mata Anggaran / Pos Anggaran (Searchable Dropdown) --}}
+                {{-- Mata Anggaran / Pos Anggaran (Khusus TU / Admin) --}}
                 <div>
-                    <label for="kode_anggaran_id" class="block text-xs font-semibold text-slate-700 mb-1">
-                        Pos Anggaran (Mata Anggaran) *
-                    </label>
+                    @if ($isTu)
+                        <label for="kode_anggaran_id" class="block text-xs font-semibold text-slate-700 mb-1">
+                            Pos Anggaran (Mata Anggaran) *
+                        </label>
 
-                    {{-- Hidden synchronization select for testing & fallback --}}
-                    <select
-                        id="kode_anggaran_id"
-                        wire:model.live="kode_anggaran_id"
-                        class="sr-only"
-                        tabindex="-1"
-                        aria-hidden="true"
-                    >
-                        <option value="">Pilih Pos Anggaran Aktif</option>
-                        @foreach ($kodeAnggaranList as $ka)
-                            <option value="{{ $ka->id }}">{{ $ka->kode }} - {{ $ka->nama }}</option>
-                        @endforeach
-                    </select>
-
-                    <div
-                        class="relative"
-                        x-data="{
-                            open: false,
-                            search: '',
-                            options: {{ Js::from($kodeAnggaranList->map(fn($k) => ['id' => $k->id, 'kode' => $k->kode, 'nama' => $k->nama])) }},
-                            get filteredOptions() {
-                                if (!this.search.trim()) return this.options;
-                                const term = this.search.toLowerCase();
-                                return this.options.filter(o => 
-                                    o.kode.toLowerCase().includes(term) || 
-                                    o.nama.toLowerCase().includes(term)
-                                );
-                            },
-                            get selectedLabel() {
-                                const sel = this.options.find(o => o.id == @js($kode_anggaran_id));
-                                return sel ? sel.kode + ' — ' + sel.nama : 'Pilih Pos Anggaran Aktif...';
-                            },
-                            select(id) {
-                                $wire.set('kode_anggaran_id', id);
-                                this.open = false;
-                                this.search = '';
-                            }
-                        }"
-                        @click.outside="open = false"
-                    >
-                        <button
-                            type="button"
-                            @click="open = !open"
-                            class="w-full min-h-[44px] rounded-xl border border-slate-300 text-xs px-3.5 py-2.5 text-left flex items-center justify-between gap-2 bg-white hover:bg-slate-50 transition-colors focus:border-[#1E60D5] focus:outline-hidden @error('kode_anggaran_id') border-red-500 @enderror cursor-pointer shadow-2xs"
+                        {{-- Hidden synchronization select for testing & fallback --}}
+                        <select
+                            id="kode_anggaran_id"
+                            wire:model.live="kode_anggaran_id"
+                            class="sr-only"
+                            tabindex="-1"
+                            aria-hidden="true"
                         >
-                            <span class="truncate font-medium text-slate-800" x-text="selectedLabel"></span>
-                            <svg class="w-4 h-4 text-slate-400 shrink-0 transition-transform duration-150" :class="open ? 'rotate-180' : ''" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
-                            </svg>
-                        </button>
+                            <option value="">Pilih Pos Anggaran Aktif</option>
+                            @foreach ($kodeAnggaranList as $ka)
+                                <option value="{{ $ka->id }}">{{ $ka->kode }} - {{ $ka->nama }}</option>
+                            @endforeach
+                        </select>
 
                         <div
-                            x-show="open"
-                            x-transition
-                            class="absolute z-50 mt-1.5 w-full bg-white rounded-xl border border-slate-200 shadow-xl overflow-hidden"
-                            style="display: none;"
+                            class="relative"
+                            x-data="{
+                                open: false,
+                                search: '',
+                                options: {{ Js::from($kodeAnggaranList->map(fn($k) => ['id' => $k->id, 'kode' => $k->kode, 'nama' => $k->nama])) }},
+                                get filteredOptions() {
+                                    if (!this.search.trim()) return this.options;
+                                    const term = this.search.toLowerCase();
+                                    return this.options.filter(o =>
+                                        o.kode.toLowerCase().includes(term) ||
+                                        o.nama.toLowerCase().includes(term)
+                                    );
+                                },
+                                get selectedLabel() {
+                                    const sel = this.options.find(o => o.id == @js($kode_anggaran_id));
+                                    return sel ? sel.kode + ' — ' + sel.nama : 'Pilih Pos Anggaran Aktif...';
+                                },
+                                select(id) {
+                                    $wire.set('kode_anggaran_id', id);
+                                    this.open = false;
+                                    this.search = '';
+                                }
+                            }"
+                            @click.outside="open = false"
                         >
-                            <div class="p-2 border-b border-slate-100 bg-slate-50">
-                                <input
-                                    type="text"
-                                    x-model="search"
-                                    placeholder="Ketik kode atau nama anggaran..."
-                                    class="w-full text-xs rounded-lg border border-slate-200 bg-white px-3 py-1.5 focus:border-[#1E60D5] focus:outline-hidden"
-                                    @keydown.escape="open = false"
-                                />
-                            </div>
-                            <div class="max-h-56 overflow-y-auto divide-y divide-slate-50 p-1">
-                                <template x-for="item in filteredOptions" :key="item.id">
-                                    <button
-                                        type="button"
-                                        @click="select(item.id)"
-                                        class="w-full text-left px-3 py-2 text-xs rounded-lg hover:bg-blue-50/70 transition-colors flex items-center justify-between gap-2 group cursor-pointer"
-                                        :class="item.id == @js($kode_anggaran_id) ? 'bg-blue-50 text-[#1E60D5] font-semibold' : 'text-slate-700'"
-                                    >
-                                        <div class="min-w-0">
-                                            <span class="font-mono text-[11px] font-bold text-slate-500 group-hover:text-[#1E60D5]" x-text="item.kode"></span>
-                                            <span class="block truncate" x-text="item.nama"></span>
-                                        </div>
-                                        <svg x-show="item.id == @js($kode_anggaran_id)" class="w-4 h-4 text-[#1E60D5] shrink-0" fill="currentColor" viewBox="0 0 20 20">
-                                            <path fill-rule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clip-rule="evenodd"/>
-                                        </svg>
-                                    </button>
-                                </template>
-                                <div x-show="filteredOptions.length === 0" class="py-4 text-center text-xs text-slate-400">
-                                    Tidak ada pos anggaran yang cocok
+                            <button
+                                type="button"
+                                @click="open = !open"
+                                class="w-full min-h-[44px] rounded-xl border border-slate-300 text-xs px-3.5 py-2.5 text-left flex items-center justify-between gap-2 bg-white hover:bg-slate-50 transition-colors focus:border-[#1E60D5] focus:outline-hidden @error('kode_anggaran_id') border-red-500 @enderror cursor-pointer shadow-2xs"
+                            >
+                                <span class="truncate font-medium text-slate-800" x-text="selectedLabel"></span>
+                                <svg class="w-4 h-4 text-slate-400 shrink-0 transition-transform duration-150" :class="open ? 'rotate-180' : ''" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+                                </svg>
+                            </button>
+
+                            <div
+                                x-show="open"
+                                x-transition
+                                class="absolute z-50 mt-1.5 w-full bg-white rounded-xl border border-slate-200 shadow-xl overflow-hidden"
+                                style="display: none;"
+                            >
+                                <div class="p-2 border-b border-slate-100 bg-slate-50">
+                                    <input
+                                        type="text"
+                                        x-model="search"
+                                        placeholder="Ketik kode atau nama anggaran..."
+                                        class="w-full text-xs rounded-lg border border-slate-200 bg-white px-3 py-1.5 focus:border-[#1E60D5] focus:outline-hidden"
+                                        @keydown.escape="open = false"
+                                    />
+                                </div>
+                                <div class="max-h-56 overflow-y-auto divide-y divide-slate-50 p-1">
+                                    <template x-for="item in filteredOptions" :key="item.id">
+                                        <button
+                                            type="button"
+                                            @click="select(item.id)"
+                                            class="w-full text-left px-3 py-2 text-xs rounded-lg hover:bg-blue-50/70 transition-colors flex items-center justify-between gap-2 group cursor-pointer"
+                                            :class="item.id == @js($kode_anggaran_id) ? 'bg-blue-50 text-[#1E60D5] font-semibold' : 'text-slate-700'"
+                                        >
+                                            <div class="min-w-0">
+                                                <span class="font-mono text-[11px] font-bold text-slate-500 group-hover:text-[#1E60D5]" x-text="item.kode"></span>
+                                                <span class="block truncate" x-text="item.nama"></span>
+                                            </div>
+                                            <svg x-show="item.id == @js($kode_anggaran_id)" class="w-4 h-4 text-[#1E60D5] shrink-0" fill="currentColor" viewBox="0 0 20 20">
+                                                <path fill-rule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clip-rule="evenodd"/>
+                                            </svg>
+                                        </button>
+                                    </template>
+                                    <div x-show="filteredOptions.length === 0" class="py-4 text-center text-xs text-slate-400">
+                                        Tidak ada pos anggaran yang cocok
+                                    </div>
                                 </div>
                             </div>
                         </div>
-                    </div>
-                    @error('kode_anggaran_id')
-                        <p class="text-xs text-red-600 mt-1">{{ $message }}</p>
-                    @enderror
+                        @error('kode_anggaran_id')
+                            <p class="text-xs text-red-600 mt-1">{{ $message }}</p>
+                        @enderror
+                    @else
+                        @php
+                            $assignedKode = $kode_anggaran_id ? \App\Models\KodeAnggaran::find($kode_anggaran_id) : null;
+                        @endphp
+                        <span class="block text-xs font-semibold text-slate-700 mb-1">
+                            Pos Anggaran (Mata Anggaran)
+                        </span>
+                        @if ($assignedKode)
+                            <div class="min-h-[44px] rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 flex items-center text-xs font-medium text-slate-800">
+                                {{ $assignedKode->kode }} - {{ $assignedKode->nama }}
+                            </div>
+                        @else
+                            <div class="min-h-[44px] rounded-xl border border-blue-200 bg-blue-50/60 px-3.5 py-2.5 flex items-center text-xs text-[#0F2F57]">
+                                Akan ditetapkan oleh Petugas TU setelah diajukan.
+                            </div>
+                        @endif
+                    @endif
                 </div>
             </div>
 
-            {{-- Live Budget Monitor Card --}}
-            @if ($budgetInfo)
+            {{-- Live Budget Monitor Card (Khusus TU / Admin) --}}
+            @if ($isTu && $budgetInfo)
                 <div class="mt-4 pt-4 border-t border-slate-100">
                     <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 p-3.5 rounded-xl {{ $isOverBudget ? 'bg-red-50/70 border border-red-200' : 'bg-slate-50 border border-slate-100' }}">
                         <div>
@@ -572,10 +596,20 @@
                                 Diajukan oleh Kepala Divisi Keuangan &rarr; langsung berstatus Disetujui (Mengikat Anggaran).
                             @elseif ($approvalChainPreview)
                                 Alur otomatis mengikuti jabatan pemohon:
+                                @if (! $isTu && ! $kode_anggaran_id)
+                                    Penetapan Pos Anggaran (TU) &rarr;
+                                @endif
                                 @if ($approvalChainPreview['step1'])
                                     {{ $approvalChainPreview['step1']['label'] }} &rarr;
                                 @endif
-                                {{ $approvalChainPreview['step2']['label'] ?? 'Penyetuju Akhir' }}.
+                                @if ($approvalChainPreview['step2'])
+                                    {{ $approvalChainPreview['step2']['label'] }}
+                                    @if (! empty($approvalChainPreview['step3']))
+                                        &rarr; {{ $approvalChainPreview['step3']['label'] }}
+                                    @endif
+                                @else
+                                    Keuangan
+                                @endif.
                             @else
                                 Pilih Pejabat Pemohon untuk menentukan jenjang persetujuan.
                             @endif
@@ -616,6 +650,99 @@
                     </div>
                 @endif
             </div>
+        </div>
+
+        {{-- SECTION 3: LAMPIRAN PERMOHONAN (OPSIONAL) --}}
+        <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-2xs space-y-4">
+            <div class="pb-2 border-b border-slate-100">
+                <h2 class="text-sm font-bold text-[#0F2F57] uppercase tracking-wider">
+                    Lampiran Permohonan (Opsional)
+                </h2>
+                <p class="text-xs text-slate-500 mt-0.5">
+                    Unggah TOR, RAB, atau dokumen pendukung lain (PDF, JPG, PNG, WEBP &bull; maks. {{ $maxLampiranLabel }} per berkas).
+                </p>
+            </div>
+
+            @if ($existingLampiran->isNotEmpty())
+                <div class="space-y-2">
+                    <span class="block text-xs font-semibold text-slate-700">Lampiran Tersimpan</span>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        @foreach ($existingLampiran as $lamp)
+                            <div wire:key="existing-lampiran-{{ $lamp->id }}" class="p-3 rounded-xl border border-slate-200 bg-slate-50 flex items-center justify-between gap-2 text-xs">
+                                <div class="min-w-0">
+                                    <span class="font-semibold text-slate-800 block truncate">{{ $lamp->original_name }}</span>
+                                    <span class="text-[11px] text-slate-500">
+                                        Diunggah {{ $lamp->uploadedBy?->name ?? 'Pengaju' }}
+                                    </span>
+                                </div>
+                                <div class="flex items-center gap-1.5 shrink-0">
+                                    <a
+                                        href="{{ route('lampiran.show', $lamp->id) }}"
+                                        target="_blank"
+                                        class="min-h-[36px] px-2.5 py-1 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-800 font-semibold inline-flex items-center"
+                                    >
+                                        Lihat
+                                    </a>
+                                    <button
+                                        type="button"
+                                        wire:click="deleteExistingLampiran({{ $lamp->id }})"
+                                        wire:confirm="Hapus lampiran {{ $lamp->original_name }}?"
+                                        class="min-h-[36px] px-2.5 py-1 rounded-lg text-xs font-semibold text-red-600 hover:bg-red-50 transition-colors cursor-pointer"
+                                    >
+                                        Hapus
+                                    </button>
+                                </div>
+                            </div>
+                        @endforeach
+                    </div>
+                </div>
+            @endif
+
+            <div>
+                <label for="lampiranFiles" class="block text-xs font-semibold text-slate-700 mb-1">
+                    Tambah Lampiran Baru
+                </label>
+                <input
+                    type="file"
+                    id="lampiranFiles"
+                    wire:model="lampiranFiles"
+                    multiple
+                    accept=".pdf,.jpg,.jpeg,.png,.webp"
+                    class="w-full min-h-[44px] rounded-xl border border-slate-300 bg-white text-xs text-slate-700 file:mr-3 file:min-h-[44px] file:px-4 file:border-0 file:bg-[#DCE5F6] file:text-[#001B3E] file:font-semibold hover:file:bg-[#CBD8F1] cursor-pointer @error('lampiranFiles.*') border-red-500 @enderror"
+                />
+                <div wire:loading wire:target="lampiranFiles" class="mt-2 flex items-center gap-1.5 text-[11px] font-medium text-[#1E60D5]">
+                    <svg class="animate-spin w-3.5 h-3.5" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path></svg>
+                    <span>Mengunggah berkas lampiran...</span>
+                </div>
+                @error('lampiranFiles')
+                    <p class="text-xs text-red-600 mt-1">{{ $message }}</p>
+                @enderror
+                @error('lampiranFiles.*')
+                    <p class="text-xs text-red-600 mt-1">{{ $message }}</p>
+                @enderror
+            </div>
+
+            @if (! empty($lampiranFiles))
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
+                    @foreach ($lampiranFiles as $fileIdx => $file)
+                        <div wire:key="edit-lampiran-{{ $fileIdx }}" class="p-3 rounded-xl border border-slate-200 bg-blue-50/40 flex items-center justify-between gap-2 text-xs">
+                            <div class="min-w-0">
+                                <span class="font-semibold text-slate-800 block truncate">{{ $file->getClientOriginalName() }}</span>
+                                <span class="text-[11px] text-slate-500">
+                                    {{ number_format(($file->getSize() ?? 0) / 1024, 0, ',', '.') }} KB
+                                </span>
+                            </div>
+                            <button
+                                type="button"
+                                wire:click="removeLampiranFile({{ $fileIdx }})"
+                                class="min-h-[36px] px-2.5 py-1 rounded-lg text-xs font-semibold text-red-600 hover:bg-red-50 transition-colors cursor-pointer shrink-0"
+                            >
+                                Hapus
+                            </button>
+                        </div>
+                    @endforeach
+                </div>
+            @endif
         </div>
 
         {{-- Action Buttons Bottom --}}

@@ -85,8 +85,9 @@
 <div class="outer-border">
 
     @php
-        $approvalsByTahap = $ump->approvals->keyBy('tahap');
-        $signerPj = $ump->approvals->firstWhere('tahap', 'ttd_pj');
+        $latestSiklus = max(1, (int) $ump->approvals->max('siklus'));
+        $approvalsByTahap = $ump->approvals->where('siklus', $latestSiklus)->keyBy('tahap');
+        $signerPj = $approvalsByTahap->get('ttd_pj');
         $signerKadiv = $approvalsByTahap->get('ttd_kadiv');
         $signerMgrKeu = $approvalsByTahap->get('ttd_manager_keuangan');
         $signerKepKeu = $approvalsByTahap->get('ttd_kepala_keuangan');
@@ -94,21 +95,49 @@
         $permohonan = $ump->pencairan?->permohonan;
 
         $pjUser = $ump->pj ?: $permohonan?->user;
-        $signerPjName = $signerPj?->signer_name ?: ($pjUser?->name ?? 'Deden Nurdin Salim');
-        $signerPjJabatan = $signerPj?->signer_jabatan ?: ($pjUser?->jabatan ?? 'Manager HRD');
-
         $kadivUser = $permohonan?->unit?->parent?->users()->whereHas('leveling', fn($q) => $q->where('urutan', 3))->first()
             ?? \App\Models\User::where('username', 'rahmatullah.sidik')->first();
-        $signerKadivName = $signerKadiv?->signer_name ?: ($kadivUser?->name ?? 'Rahmatullah Sidik');
-        $signerKadivJabatan = $signerKadiv?->signer_jabatan ?: 'Kepala Sekretariat';
-
         $mgrKeuUser = \App\Models\User::where('username', 'rochadi.kohar')->first();
-        $signerMgrKeuName = $signerMgrKeu?->signer_name ?: ($mgrKeuUser?->name ?? 'Rochadi Kohar');
-        $signerMgrKeuJabatan = $signerMgrKeu?->signer_jabatan ?: 'Manajer Anggaran & Treasury';
-
         $kepKeuUser = \App\Models\User::where('username', 'sardi.haryono')->first();
-        $signerKepKeuName = $signerKepKeu?->signer_name ?: ($kepKeuUser?->name ?? 'Sardi Haryono');
-        $signerKepKeuJabatan = $signerKepKeu?->signer_jabatan ?: 'Kepala Keuangan';
+
+        $sigService = new \App\Services\DigitalSignatureService;
+        $boxPj = $sigService->resolvePdfSignatureBox(
+            $signerPj,
+            null,
+            '&#10003; Disetujui Digital',
+            $pjUser?->name ?? 'Deden Nurdin Salim',
+            $pjUser?->jabatan ?? 'Manager HRD'
+        );
+        $boxKadiv = $sigService->resolvePdfSignatureBox(
+            $signerKadiv,
+            null,
+            '&#10003; Disetujui Digital',
+            $kadivUser?->name ?? 'Rahmatullah Sidik',
+            'Kepala Sekretariat'
+        );
+        $boxMgrKeu = $sigService->resolvePdfSignatureBox(
+            $signerMgrKeu,
+            null,
+            '&#10003; Disetujui Digital',
+            $mgrKeuUser?->name ?? 'Rochadi Kohar',
+            'Manajer Anggaran & Treasury'
+        );
+        $boxKepKeu = $sigService->resolvePdfSignatureBox(
+            $signerKepKeu,
+            null,
+            '&#10003; Disetujui Digital',
+            $kepKeuUser?->name ?? 'Sardi Haryono',
+            'Kepala Keuangan'
+        );
+
+        $signerPjName = $boxPj['name'];
+        $signerPjJabatan = $boxPj['jabatan'] ?: ($pjUser?->jabatan ?? 'Manager HRD');
+        $signerKadivName = $boxKadiv['name'];
+        $signerKadivJabatan = $boxKadiv['jabatan'] ?: 'Kepala Sekretariat';
+        $signerMgrKeuName = $boxMgrKeu['name'];
+        $signerMgrKeuJabatan = $boxMgrKeu['jabatan'] ?: 'Manajer Anggaran & Treasury';
+        $signerKepKeuName = $boxKepKeu['name'];
+        $signerKepKeuJabatan = $boxKepKeu['jabatan'] ?: 'Kepala Keuangan';
 
         $items = $ump->items->sortBy('tgl')->values();
 
@@ -284,25 +313,25 @@
             <tr>
                 <td style="height: 60px; vertical-align: bottom; text-align: center; padding-bottom: 4px;">
                     @if ($signerPj)
-                        <div style="font-size: 7pt; color: #166534; font-weight: bold; font-family: DejaVu Sans, sans-serif;">✓ Disetujui Digital</div>
+                        @include('pdf.partials.sig-content', ['box' => $boxPj, 'imgMaxH' => '42px', 'imgMaxW' => '63px', 'badgeTop' => 'padding-top: 10px;', 'pendingTop' => 'padding-top: 6px;'])
                         <div style="font-size: 6.5pt; color: #666;">{{ \Carbon\Carbon::parse($signerPj->signed_at)->format('d/m/Y') }}</div>
                     @endif
                 </td>
                 <td style="height: 60px; vertical-align: bottom; text-align: center; padding-bottom: 4px;">
                     @if ($signerKadiv)
-                        <div style="font-size: 7pt; color: #166534; font-weight: bold; font-family: DejaVu Sans, sans-serif;">✓ Disetujui Digital</div>
+                        @include('pdf.partials.sig-content', ['box' => $boxKadiv, 'imgMaxH' => '42px', 'imgMaxW' => '63px', 'badgeTop' => 'padding-top: 10px;', 'pendingTop' => 'padding-top: 6px;'])
                         <div style="font-size: 6.5pt; color: #666;">{{ \Carbon\Carbon::parse($signerKadiv->signed_at)->format('d/m/Y') }}</div>
                     @endif
                 </td>
                 <td style="height: 60px; vertical-align: bottom; text-align: center; padding-bottom: 4px;">
                     @if ($signerMgrKeu)
-                        <div style="font-size: 7pt; color: #166534; font-weight: bold; font-family: DejaVu Sans, sans-serif;">✓ Disetujui Digital</div>
+                        @include('pdf.partials.sig-content', ['box' => $boxMgrKeu, 'imgMaxH' => '42px', 'imgMaxW' => '63px', 'badgeTop' => 'padding-top: 10px;', 'pendingTop' => 'padding-top: 6px;'])
                         <div style="font-size: 6.5pt; color: #666;">{{ \Carbon\Carbon::parse($signerMgrKeu->signed_at)->format('d/m/Y') }}</div>
                     @endif
                 </td>
                 <td style="height: 60px; vertical-align: bottom; text-align: center; padding-bottom: 4px;">
                     @if ($signerKepKeu)
-                        <div style="font-size: 7pt; color: #166534; font-weight: bold; font-family: DejaVu Sans, sans-serif;">✓ Disetujui Digital</div>
+                        @include('pdf.partials.sig-content', ['box' => $boxKepKeu, 'imgMaxH' => '42px', 'imgMaxW' => '63px', 'badgeTop' => 'padding-top: 10px;', 'pendingTop' => 'padding-top: 6px;'])
                         <div style="font-size: 6.5pt; color: #666;">{{ \Carbon\Carbon::parse($signerKepKeu->signed_at)->format('d/m/Y') }}</div>
                     @endif
                 </td>

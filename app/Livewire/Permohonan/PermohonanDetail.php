@@ -2,13 +2,19 @@
 
 namespace App\Livewire\Permohonan;
 
+use App\Models\Approval;
+use App\Models\KodeAnggaran;
 use App\Models\Pencairan;
 use App\Models\Permohonan;
 use App\Models\Setting;
+use App\Models\TahunAnggaran;
 use App\Models\User;
 use App\Services\AuditLogger;
+use App\Services\BudgetCalculator;
+use App\Services\DigitalSignatureService;
 use App\Services\PermohonanWorkflow;
 use Illuminate\Contracts\View\View;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Locked;
@@ -61,6 +67,11 @@ class PermohonanDetail extends Component
 
     public ?int $newPemohonId = null;
 
+    // Panel Penetapan Pos Anggaran (Khusus TU / Admin pada status menunggu_tu)
+    public ?int $tuKodeAnggaranId = null;
+
+    public string $tuCatatanOver = '';
+
     public function mount(int $id): void
     {
         $this->permohonanId = $id;
@@ -71,6 +82,10 @@ class PermohonanDetail extends Component
 
         foreach ($permohonan->items as $item) {
             $this->approvedItemAmounts[$item->id] = $item->jumlah_disetujui ?? $item->jumlah_diminta;
+        }
+
+        if (request()->boolean('cairkan') && $this->canCairkan) {
+            $this->openCairkanModal();
         }
     }
 
@@ -88,6 +103,8 @@ class PermohonanDetail extends Component
             'items.asnaf',
             'items.programUtama',
             'approvals.approver',
+            'approvals.expectedSigner.leveling',
+            'approvals.recordedBy',
             'lampiran.uploadedBy',
             'pencairan.ump.pj',
             'pencairan.buktiTransfer.uploadedBy',
@@ -117,12 +134,20 @@ class PermohonanDetail extends Component
                 'label' => 'Draft',
                 'class' => 'bg-slate-100 text-slate-700 border-slate-200',
             ],
+            'menunggu_tu' => [
+                'label' => 'Menunggu Pos Anggaran TU',
+                'class' => 'bg-amber-50 text-amber-800 border-amber-200',
+            ],
             'diajukan' => [
                 'label' => 'Menunggu Persetujuan',
                 'class' => 'bg-blue-50 text-blue-700 border-blue-200',
             ],
+            'menunggu_kadiv' => [
+                'label' => 'Menunggu Pemeriksaan Kadiv',
+                'class' => 'bg-indigo-50 text-indigo-700 border-indigo-200',
+            ],
             'diketahui_kadiv' => [
-                'label' => 'Menunggu Persetujuan Akhir',
+                'label' => 'Menunggu Persetujuan Keuangan',
                 'class' => 'bg-purple-50 text-purple-700 border-purple-200',
             ],
             'disetujui_keuangan' => [
@@ -198,6 +223,185 @@ class PermohonanDetail extends Component
         return (new PermohonanWorkflow)->canUserApprove($user, $this->permohonan);
     }
 
+    public function getCanAssignBudgetProperty(): bool
+    {
+        $user = Auth::user();
+        if (! $user) {
+            return false;
+        }
+
+        return (new PermohonanWorkflow)->canUserAssignBudget($user, $this->permohonan);
+    }
+
+    /**
+     * Daftar tahap persetujuan yang disetujui/diajukan via TU dan menunggu TTD digital pejabat.
+     *
+     * @return Collection<int, array{approval: Approval, tahap_label: string, expected_name: string, proxy_name: string, can_confirm: bool}>
+     */
+    public function getPendingSignatureApprovalsProperty(): Collection
+    {
+        $p = $this->permohonan;
+        if (in_array($p->status, ['draft', 'perlu_perbaikan', 'ditolak', 'dibatalkan'], true)) {
+            return collect();
+        }
+
+        $user = Auth::user();
+        $sigService = new DigitalSignatureService;
+        $currentCycle = (new PermohonanWorkflow)->getCurrentCycle($p);
+
+        return $p->approvals
+            ->where('siklus', $currentCycle)
+            ->where('signature_status', 'pending_confirmation')
+            ->sortBy('id')
+            ->values()
+            ->map(function (Approval $approval) use ($user, $sigService): array {
+                return [
+                    'approval' => $approval,
+                    'tahap_label' => $sigService->labelTahap($approval),
+                    'expected_name' => $approval->expectedSigner?->name ?? 'Pejabat Berwenang',
+                    'proxy_name' => $approval->recordedBy?->name ?? $approval->signer_name ?? 'Petugas TU',
+                    'can_confirm' => $user !== null && $sigService->canUserConfirmSignature($user, $approval),
+                ];
+            });
+    }
+
+    public function confirmPendingSignature(int $approvalId): void
+    {
+        $user = Auth::user();
+        abort_unless($user !== null, 403);
+
+        $approval = Approval::where('approvable_type', Permohonan::class)
+            ->where('approvable_id', $this->permohonanId)
+            ->findOrFail($approvalId);
+
+        $sigService = new DigitalSignatureService;
+        abort_unless($sigService->canUserConfirmSignature($user, $approval), 403, 'Anda tidak berwenang menandatangani konfirmasi pada tahap ini.');
+
+        try {
+            $sigService->confirmSignature($approval, $user);
+        } catch (RuntimeException $e) {
+            session()->flash('error', $e->getMessage());
+            $this->dispatch('notify', ['type' => 'error', 'message' => $e->getMessage()]);
+
+            return;
+        }
+
+        unset($this->permohonan);
+        $this->dispatch('refresh-notifications');
+
+        $msg = 'Tanda tangan digital Anda berhasil dikonfirmasi dan kini tampil di cetak PDF.';
+        session()->flash('success', $msg);
+        $this->dispatch('notify', ['type' => 'success', 'message' => $msg]);
+    }
+
+    public function getTuBudgetInfoProperty(): ?array
+    {
+        if (! $this->tuKodeAnggaranId) {
+            return null;
+        }
+
+        $leaf = KodeAnggaran::find($this->tuKodeAnggaranId);
+        if (! $leaf) {
+            return null;
+        }
+
+        $tree = (new BudgetCalculator)->calculateTree($leaf->tahun_anggaran_id);
+
+        return $tree->get($leaf->id);
+    }
+
+    public function getTuIsOverBudgetProperty(): bool
+    {
+        $info = $this->tuBudgetInfo;
+        if (! $info) {
+            return false;
+        }
+
+        $sisa = (int) ($info['sisa_tersedia'] ?? 0);
+
+        return $this->permohonan->total_diminta > $sisa;
+    }
+
+    /**
+     * Daftar pos anggaran leaf aktif pada tahun anggaran aktif untuk panel TU.
+     *
+     * @return array<int, array{id: int, kode: string, nama: string}>
+     */
+    public function getTuKodeAnggaranOptionsProperty(): array
+    {
+        $activeTa = TahunAnggaran::where('status', 'aktif')->first()
+            ?? TahunAnggaran::orderByDesc('tahun')->first();
+
+        if (! $activeTa) {
+            return [];
+        }
+
+        $rawLeaf = KodeAnggaran::where('tahun_anggaran_id', $activeTa->id)
+            ->where('is_active', true)
+            ->whereDoesntHave('children')
+            ->get();
+
+        return KodeAnggaran::sortHierarchically($rawLeaf)
+            ->map(fn (KodeAnggaran $k) => [
+                'id' => $k->id,
+                'kode' => $k->kode,
+                'nama' => $k->nama,
+            ])
+            ->values()
+            ->all();
+    }
+
+    public function submitTuBudgetAssignment(): void
+    {
+        abort_unless($this->canAssignBudget, 403, 'Anda tidak berwenang menetapkan Pos Anggaran pada tahap ini.');
+
+        $rules = [
+            'tuKodeAnggaranId' => [
+                'required',
+                'exists:kode_anggaran,id',
+                function (string $attribute, mixed $value, \Closure $fail): void {
+                    $node = KodeAnggaran::with('tahunAnggaran')->find($value);
+                    if (! $node || ! $node->isLeaf() || ! $node->is_active) {
+                        $fail('Pos Anggaran harus berupa pos aktif tingkat terendah (leaf).');
+                    } elseif ($node->tahunAnggaran?->status !== 'aktif') {
+                        $fail('Pos Anggaran harus berasal dari Tahun Anggaran aktif.');
+                    }
+                },
+            ],
+        ];
+
+        if ($this->tuIsOverBudget) {
+            $rules['tuCatatanOver'] = ['required', 'string', 'min:10', 'max:1000'];
+        }
+
+        $this->validate($rules, [
+            'tuKodeAnggaranId.required' => 'Pos Anggaran wajib dipilih.',
+            'tuCatatanOver.required' => 'Catatan justifikasi over budget wajib diisi (minimal 10 karakter).',
+            'tuCatatanOver.min' => 'Catatan over budget minimal 10 karakter.',
+        ]);
+
+        try {
+            $updated = (new PermohonanWorkflow)->assignBudgetByTu(
+                $this->permohonan,
+                Auth::user(),
+                (int) $this->tuKodeAnggaranId,
+                $this->tuCatatanOver,
+            );
+        } catch (RuntimeException $e) {
+            $this->addError('tuKodeAnggaranId', $e->getMessage());
+            $this->dispatch('notify', ['type' => 'error', 'message' => $e->getMessage()]);
+
+            return;
+        }
+
+        $this->reset(['tuKodeAnggaranId', 'tuCatatanOver']);
+        unset($this->permohonan);
+
+        $msg = "Pos Anggaran berhasil ditetapkan untuk {$updated->no_pengajuan} dan diteruskan ke tahap pemeriksaan.";
+        session()->flash('success', $msg);
+        $this->dispatch('notify', ['type' => 'success', 'message' => $msg]);
+    }
+
     public function getCanCancelProperty(): bool
     {
         $user = Auth::user();
@@ -207,11 +411,15 @@ class PermohonanDetail extends Component
             return false;
         }
 
-        $isOwnerOrAdmin = ($p->user_id === $user->id)
-            || ($p->pengusul_id === $user->id)
-            || $user->isAdmin();
+        if (! in_array($p->status, ['draft', 'menunggu_tu', 'diajukan', 'menunggu_kadiv', 'diketahui_kadiv', 'perlu_perbaikan'], true)) {
+            return false;
+        }
 
-        return $isOwnerOrAdmin && in_array($p->status, ['draft', 'diajukan', 'diketahui_kadiv', 'perlu_perbaikan'], true);
+        return ($p->user_id === $user->id)
+            || ($p->pengusul_id === $user->id)
+            || $user->isAdmin()
+            || ($p->status === 'menunggu_tu' && $this->canAssignBudget)
+            || ($p->status === 'diketahui_kadiv' && $this->canProxyFinanceApprove);
     }
 
     public function getCanResubmitProperty(): bool
@@ -357,6 +565,8 @@ class PermohonanDetail extends Component
     {
         if ($type === 'batal') {
             abort_unless($this->canCancel, 403, 'Anda tidak berwenang me-void permohonan ini.');
+        } elseif (in_array($type, ['perbaikan', 'tolak'], true)) {
+            abort_unless($this->canApprove || $this->canAssignBudget, 403, 'Anda tidak berwenang melakukan tindakan pada tahap ini.');
         } else {
             abort_unless($this->canApprove, 403, 'Anda tidak berwenang melakukan tindakan pada tahap ini.');
         }
@@ -382,9 +592,9 @@ class PermohonanDetail extends Component
         if ($this->actionType === 'batal') {
             abort_unless($this->canCancel, 403, 'Anda tidak berwenang me-void permohonan ini.');
         } elseif ($this->actionType === 'setuju') {
-            abort_unless($this->canApprove && $this->permohonan->status === 'diajukan', 403, 'Anda tidak berwenang menyetujui permohonan pada tahap ini.');
+            abort_unless($this->canApprove && in_array($this->permohonan->status, ['diajukan', 'menunggu_kadiv'], true), 403, 'Anda tidak berwenang menyetujui permohonan pada tahap ini.');
         } elseif (in_array($this->actionType, ['perbaikan', 'tolak'], true)) {
-            abort_unless($this->canApprove, 403, 'Anda tidak berwenang melakukan tindakan pada tahap ini.');
+            abort_unless($this->canApprove || $this->canAssignBudget, 403, 'Anda tidak berwenang melakukan tindakan pada tahap ini.');
         } else {
             abort(400, 'Tindakan tidak dikenal.');
         }
@@ -402,11 +612,14 @@ class PermohonanDetail extends Component
         try {
             if ($this->actionType === 'setuju') {
                 $p = $this->permohonan;
+                $statusBefore = $p->status;
                 $chain = $this->approvalChain;
                 $workflow->approve($p, $user, [
                     'catatan' => $this->actionNotes ?: null,
                 ]);
-                $nextLabel = $chain['step2']['label'] ?? 'Penyetuju Akhir';
+                $nextLabel = $statusBefore === 'diajukan' && ($chain['mode'] ?? '') === 'supervisor'
+                    ? ($chain['step2']['label'] ?? 'Kepala Divisi')
+                    : ($chain['final_step']['label'] ?? 'Keuangan');
                 $msg = "Pemeriksaan tercatat. Permohonan diteruskan ke {$nextLabel}.";
             } elseif ($this->actionType === 'perbaikan') {
                 $workflow->requestRevision($this->permohonan, $user, $this->actionNotes);
@@ -432,7 +645,12 @@ class PermohonanDetail extends Component
         $this->closeActionModal();
     }
 
-    public function submitKeuanganApproval(): void
+    public function submitKeuanganApprovalAndProcess(): void
+    {
+        $this->submitKeuanganApproval(true);
+    }
+
+    public function submitKeuanganApproval(bool $openCairkanAfter = false): void
     {
         abort_unless($this->canProxyFinanceApprove, 403, 'Anda tidak berwenang memberikan persetujuan akhir pada permohonan ini.');
 
@@ -476,7 +694,7 @@ class PermohonanDetail extends Component
         }
 
         $chain = $this->approvalChain;
-        $step2Label = $chain['step2']['label'] ?? 'Penyetuju Akhir';
+        $step2Label = $chain['final_step']['label'] ?? 'Keuangan';
 
         try {
             $workflow = new PermohonanWorkflow;
@@ -496,6 +714,15 @@ class PermohonanDetail extends Component
 
         foreach ($this->permohonan->items as $item) {
             $this->approvedItemAmounts[$item->id] = $item->jumlah_disetujui ?? $item->jumlah_diminta;
+        }
+
+        if ($openCairkanAfter && $this->canCairkan) {
+            $this->openCairkanModal();
+            $msg = 'Persetujuan Keuangan berhasil dicatat. Silakan lengkapi penerbitan Pencairan PPD.';
+            session()->flash('success', $msg);
+            $this->dispatch('notify', ['type' => 'success', 'message' => $msg]);
+
+            return;
         }
 
         $msg = "Persetujuan akhir {$step2Label} berhasil dicatat. Dana kini berstatus TERIKAT.";
@@ -520,9 +747,11 @@ class PermohonanDetail extends Component
 
         unset($this->permohonan);
 
-        $msg = $this->permohonan->status === 'disetujui_keuangan'
-            ? "Permohonan dana {$this->permohonan->no_pengajuan} berhasil diajukan dan langsung disetujui."
-            : "Permohonan dana {$this->permohonan->no_pengajuan} berhasil diajukan.";
+        $msg = match ($this->permohonan->status) {
+            'disetujui_keuangan' => "Permohonan dana {$this->permohonan->no_pengajuan} berhasil diajukan dan langsung disetujui.",
+            'menunggu_tu' => "Permohonan dana {$this->permohonan->no_pengajuan} berhasil diajukan dan diteruskan ke Petugas TU untuk penetapan Pos Anggaran.",
+            default => "Permohonan dana {$this->permohonan->no_pengajuan} berhasil diajukan.",
+        };
         session()->flash('success', $msg);
         $this->dispatch('notify', ['type' => 'success', 'message' => $msg]);
     }
@@ -579,13 +808,14 @@ class PermohonanDetail extends Component
             ],
             'penerimaIds' => ['array'],
             'penerimaIds.*' => ['integer', 'exists:users,id'],
-            'buktiTransferFile' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png,webp', "max:{$maxKb}"],
+            'buktiTransferFile' => ['required', 'file', 'mimes:pdf,jpg,jpeg,png,webp', "max:{$maxKb}"],
         ], [
             'noPpd.required' => 'Nomor PPD wajib diisi.',
             'noPpd.unique' => 'Nomor PPD sudah dipakai.',
             'tglCair.required' => 'Tanggal pencairan wajib diisi.',
             'pjId.required' => 'Penanggung Jawab (PJ) Laporan wajib dipilih (minimal level Manager).',
             'penerimaIds.*.exists' => 'Penerima dana yang dipilih tidak valid.',
+            'buktiTransferFile.required' => 'Bukti transfer wajib diunggah saat pencairan dana.',
             'buktiTransferFile.file' => 'Berkas bukti transfer tidak valid.',
             'buktiTransferFile.mimes' => 'Bukti transfer harus berformat PDF, JPG, PNG, atau WEBP.',
             'buktiTransferFile.max' => "Ukuran berkas bukti transfer maksimal {$maxMbLabel}.",
@@ -761,6 +991,11 @@ class PermohonanDetail extends Component
             'penerimaCandidates' => $this->penerimaCandidates(),
             'isFinanceStage' => $this->isFinanceStage,
             'canProxyFinanceApprove' => $this->canProxyFinanceApprove,
+            'canAssignBudget' => $this->canAssignBudget,
+            'tuBudgetInfo' => $this->tuBudgetInfo,
+            'tuIsOverBudget' => $this->tuIsOverBudget,
+            'tuKodeAnggaranOptions' => $this->tuKodeAnggaranOptions,
+            'pendingSignatureApprovals' => $this->pendingSignatureApprovals,
         ]);
     }
 }

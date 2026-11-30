@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Livewire\Dashboard;
 use App\Livewire\Keuangan\VerifikasiKeuanganIndex;
+use App\Livewire\Permohonan\PermohonanDetail;
 use App\Livewire\Ump\UmpDetail;
 use App\Livewire\Ump\UmpIndex;
 use App\Models\Approval;
@@ -11,6 +12,7 @@ use App\Models\KodeAnggaran;
 use App\Models\Lampiran;
 use App\Models\Pencairan;
 use App\Models\Permohonan;
+use App\Models\PermohonanItem;
 use App\Models\SumberDana;
 use App\Models\TahunAnggaran;
 use App\Models\Ump;
@@ -138,24 +140,30 @@ class VerifikasiKeuanganTest extends TestCase
 
     public function test_verifikasi_page_renders_for_keuangan_tu_and_admin_only(): void
     {
+        // Tab default (Permohonan) & tab Laporan (?tab=laporan) tampil untuk Keuangan, TU, dan Admin
         $this->actingAs($this->managerKeuanganUser)
             ->get(route('keuangan.verifikasi'))
             ->assertOk()
             ->assertSee('Verifikasi Keuangan')
+            ->assertSee('Verifikasi Permohonan Dana')
+            ->assertSee('Verifikasi Laporan (UMP)');
+
+        $this->actingAs($this->managerKeuanganUser)
+            ->get(route('keuangan.verifikasi', ['tab' => 'laporan']))
+            ->assertOk()
             ->assertSee('PPD-VER-001')
             ->assertSee('Kegiatan Verifikasi Laporan')
             ->assertSee('1 baris · 1 bukti transaksi')
             ->assertSee(route('ump.detail', $this->ump->id))
-            ->assertDontSee('PMH-VER-001')
-            ->assertDontSee('Jenis dokumen');
+            ->assertDontSee('PMH-VER-001');
 
         $this->actingAs($this->petugasTu)
-            ->get(route('keuangan.verifikasi'))
+            ->get(route('keuangan.verifikasi', ['tab' => 'laporan']))
             ->assertOk()
             ->assertSee('PPD-VER-001');
 
         $this->actingAs($this->adminUser)
-            ->get(route('keuangan.verifikasi'))
+            ->get(route('keuangan.verifikasi', ['tab' => 'laporan']))
             ->assertOk()
             ->assertSee('PPD-VER-001');
 
@@ -201,6 +209,7 @@ class VerifikasiKeuanganTest extends TestCase
 
             Livewire::actingAs($this->managerKeuanganUser)
                 ->test(VerifikasiKeuanganIndex::class)
+                ->set('activeTab', 'laporan')
                 ->assertDontSee('PPD-VER-001')
                 ->set('filterStatus', 'semua')
                 ->assertDontSee('PPD-VER-001');
@@ -211,6 +220,7 @@ class VerifikasiKeuanganTest extends TestCase
         $this->pencairan->update(['status' => 'dibatalkan']);
         Livewire::actingAs($this->managerKeuanganUser)
             ->test(VerifikasiKeuanganIndex::class)
+            ->set('activeTab', 'laporan')
             ->assertDontSee('PPD-VER-001');
 
         // Kembali dicairkan + ttd_kepala_keuangan -> masuk antrean jika belum terverifikasi
@@ -218,6 +228,7 @@ class VerifikasiKeuanganTest extends TestCase
         $this->ump->update(['status' => 'ttd_kepala_keuangan', 'verifikasi_keuangan_at' => null]);
         Livewire::actingAs($this->managerKeuanganUser)
             ->test(VerifikasiKeuanganIndex::class)
+            ->set('activeTab', 'laporan')
             ->assertSee('PPD-VER-001');
 
         // Riwayat selesai yang terverifikasi tetap terlihat pada tab terverifikasi
@@ -228,6 +239,7 @@ class VerifikasiKeuanganTest extends TestCase
         ]);
         Livewire::actingAs($this->managerKeuanganUser)
             ->test(VerifikasiKeuanganIndex::class)
+            ->set('activeTab', 'laporan')
             ->assertDontSee('PPD-VER-001')
             ->set('filterStatus', 'terverifikasi')
             ->assertSee('PPD-VER-001');
@@ -341,6 +353,7 @@ class VerifikasiKeuanganTest extends TestCase
         // Muncul pada tab Perlu Perbaikan di VerifikasiKeuanganIndex & status-verifikasi di UmpDetail
         Livewire::actingAs($this->petugasTu)
             ->test(VerifikasiKeuanganIndex::class)
+            ->set('activeTab', 'laporan')
             ->set('filterStatus', 'perbaikan')
             ->assertSee('PPD-VER-001')
             ->assertSee('Lampirkan kuitansi asli untuk belanja kegiatan.');
@@ -377,13 +390,14 @@ class VerifikasiKeuanganTest extends TestCase
                 ->latest('created_at')
                 ->first();
             $this->assertNotNull($notif);
-            $this->assertSame(route('keuangan.verifikasi'), $notif->data['url'] ?? null);
+            $this->assertSame(route('keuangan.verifikasi', ['tab' => 'laporan']), $notif->data['url'] ?? null);
         }
 
         // Wajib lolos Verifikasi Keuangan lagi sebelum Manager Keuangan bisa approve
         $this->assertFalse($workflow->canUserApprove($this->managerKeuanganUser, $reentered));
         Livewire::actingAs($this->petugasTu)
             ->test(VerifikasiKeuanganIndex::class)
+            ->set('activeTab', 'laporan')
             ->assertSee('PPD-VER-001');
     }
 
@@ -431,6 +445,7 @@ class VerifikasiKeuanganTest extends TestCase
 
         Livewire::actingAs($this->managerKeuanganUser)
             ->test(VerifikasiKeuanganIndex::class)
+            ->set('activeTab', 'laporan')
             ->assertSee('Anda adalah PJ Laporan ini (tidak dapat memverifikasi sendiri).')
             ->call('verifikasi', $this->ump->id)
             ->assertForbidden();
@@ -572,5 +587,105 @@ class VerifikasiKeuanganTest extends TestCase
         $otherDivUnit = Unit::where('kode', 'DIV-PRG')->firstOrFail();
         $this->permohonan->update(['unit_id' => $otherDivUnit->id]);
         $this->assertTrue(Gate::forUser($this->petugasTu)->allows('view', $this->ump->fresh()));
+    }
+
+    public function test_sidebar_places_verifikasi_keuangan_between_permohonan_dana_and_pencairan_ppd(): void
+    {
+        $response = $this->actingAs($this->managerKeuanganUser)->get(route('keuangan.verifikasi'));
+        $response->assertOk();
+
+        $html = $response->getContent();
+        $posPermohonan = strpos($html, route('permohonan.index'));
+        $posVerifikasi = strpos($html, route('keuangan.verifikasi'));
+        $posPencairan = strpos($html, route('pencairan.index'));
+        $posLaporan = strpos($html, route('ump.index'));
+
+        $this->assertNotFalse($posPermohonan);
+        $this->assertNotFalse($posVerifikasi);
+        $this->assertNotFalse($posPencairan);
+        $this->assertNotFalse($posLaporan);
+
+        $this->assertGreaterThan($posPermohonan, $posVerifikasi);
+        $this->assertGreaterThan($posVerifikasi, $posPencairan);
+        $this->assertGreaterThan($posPencairan, $posLaporan);
+    }
+
+    public function test_permohonan_tab_in_verifikasi_keuangan_supports_batalkan_setujui_and_setujui_dan_proses(): void
+    {
+        $unit = Unit::where('kode', 'UNT-SEK-KLM')->firstOrFail();
+        $node = KodeAnggaran::firstOrFail();
+        $sumberDana = SumberDana::firstOrFail();
+
+        $pmhSetuju = Permohonan::create([
+            'no_pengajuan' => 'VK-PMH-001',
+            'unit_id' => $unit->id,
+            'user_id' => $this->kadivUnitUser->id,
+            'pengusul_id' => $this->kadivUnitUser->id,
+            'kode_anggaran_id' => $node->id,
+            'program' => 'Program VK',
+            'nama_kegiatan' => 'Permohonan Uji Setujui Tab VK',
+            'tgl_mulai' => now()->toDateString(),
+            'sumber_dana_id' => $sumberDana->id,
+            'status' => 'diketahui_kadiv',
+            'total_diminta' => 4000000,
+        ]);
+        $itemSetuju = PermohonanItem::create([
+            'permohonan_id' => $pmhSetuju->id,
+            'uraian' => 'Item VK 1',
+            'jumlah_diminta' => 4000000,
+        ]);
+
+        $pmhProses = Permohonan::create([
+            'no_pengajuan' => 'VK-PMH-002',
+            'unit_id' => $unit->id,
+            'user_id' => $this->kadivUnitUser->id,
+            'pengusul_id' => $this->kadivUnitUser->id,
+            'kode_anggaran_id' => $node->id,
+            'program' => 'Program VK',
+            'nama_kegiatan' => 'Permohonan Uji Proses Tab VK',
+            'tgl_mulai' => now()->toDateString(),
+            'sumber_dana_id' => $sumberDana->id,
+            'status' => 'diketahui_kadiv',
+            'total_diminta' => 6000000,
+        ]);
+        $itemProses = PermohonanItem::create([
+            'permohonan_id' => $pmhProses->id,
+            'uraian' => 'Item VK 2',
+            'jumlah_diminta' => 6000000,
+        ]);
+
+        // 1. Setujui dari tab Permohonan Verifikasi Keuangan
+        Livewire::actingAs($this->managerKeuanganUser)
+            ->test(VerifikasiKeuanganIndex::class)
+            ->assertSet('activeTab', 'permohonan')
+            ->assertSee('VK-PMH-001')
+            ->call('pilihPermohonan', $pmhSetuju->id)
+            ->assertSee('Batalkan')
+            ->assertSee('Setujui')
+            ->assertSee('Setujui & Proses')
+            ->set("permohonanApprovedAmounts.{$itemSetuju->id}", 3200000)
+            ->call('setujuiPermohonan', $pmhSetuju->id)
+            ->assertHasNoErrors();
+
+        $this->assertEquals('disetujui_keuangan', $pmhSetuju->fresh()->status);
+        $this->assertEquals(3200000, $pmhSetuju->fresh()->total_disetujui);
+
+        // 2. Setujui & Proses langsung mengarahkan ke Detail Permohonan dengan parameter ?cairkan=1
+        Livewire::actingAs($this->managerKeuanganUser)
+            ->test(VerifikasiKeuanganIndex::class)
+            ->call('pilihPermohonan', $pmhProses->id)
+            ->set("permohonanApprovedAmounts.{$itemProses->id}", 5800000)
+            ->call('setujuiDanProsesPermohonan', $pmhProses->id)
+            ->assertHasNoErrors()
+            ->assertRedirect(route('permohonan.detail', ['id' => $pmhProses->id, 'cairkan' => 1]));
+
+        $this->assertEquals('disetujui_keuangan', $pmhProses->fresh()->status);
+        $this->assertEquals(5800000, $pmhProses->fresh()->total_disetujui);
+
+        // 3. Halaman Detail Permohonan dengan ?cairkan=1 otomatis membuka modal PPD
+        Livewire::actingAs($this->managerKeuanganUser)
+            ->withQueryParams(['cairkan' => '1'])
+            ->test(PermohonanDetail::class, ['id' => $pmhProses->id])
+            ->assertSet('showCairkanModal', true);
     }
 }

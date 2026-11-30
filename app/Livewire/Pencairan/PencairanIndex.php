@@ -129,10 +129,27 @@ class PencairanIndex extends Component
         $this->resetPage();
     }
 
+    public function canManagePencairan(): bool
+    {
+        $user = Auth::user();
+        if (! $user || ! $user->is_active) {
+            return false;
+        }
+
+        return $user->role === 'admin' || $user->role === 'keuangan' || (bool) $user->is_petugas_input;
+    }
+
     public function bukaModalBatal(int $id): void
     {
-        $this->selectedPencairanId = $id;
+        abort_unless($this->canManagePencairan(), 403, 'Anda tidak berwenang me-void pencairan PPD.');
+
+        $pencairan = Pencairan::with('ump')->findOrFail($id);
+        abort_if($pencairan->status === 'dibatalkan', 422, 'Pencairan PPD ini sudah berstatus Void.');
+        abort_if($pencairan->ump?->status === 'selesai', 422, 'Pencairan PPD tidak dapat di-void karena Laporan sudah selesai.');
+
+        $this->selectedPencairanId = $pencairan->id;
         $this->alasanBatal = '';
+        $this->resetErrorBag('alasanBatal');
         $this->batalModalOpen = true;
     }
 
@@ -146,6 +163,8 @@ class PencairanIndex extends Component
 
     public function prosesBatal(): void
     {
+        abort_unless($this->canManagePencairan(), 403, 'Anda tidak berwenang me-void pencairan PPD.');
+
         $this->validate([
             'alasanBatal' => ['required', 'string', 'min:5'],
         ], [
@@ -168,12 +187,7 @@ class PencairanIndex extends Component
 
     public function canManageBuktiTransfer(): bool
     {
-        $user = Auth::user();
-        if (! $user || ! $user->is_active) {
-            return false;
-        }
-
-        return $user->role === 'admin' || $user->role === 'keuangan' || (bool) $user->is_petugas_input;
+        return $this->canManagePencairan();
     }
 
     public function bukaModalBuktiTransfer(int $id): void
@@ -364,7 +378,7 @@ class PencairanIndex extends Component
             'umpSelesai' => $umpSelesai,
             'sumberDanas' => $sumberDanas,
             'daftarTahun' => $daftarTahun,
-            'canManage' => $isGlobal,
+            'canManage' => $this->canManagePencairan(),
             'canManageBuktiTransfer' => $this->canManageBuktiTransfer(),
             'maxLampiranLabel' => $this->formatMaxKbLabel($maxKb),
         ]);

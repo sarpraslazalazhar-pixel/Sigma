@@ -3,6 +3,8 @@
 use App\Http\Controllers\LampiranController;
 use App\Http\Controllers\PencairanPdfController;
 use App\Http\Controllers\PermohonanPdfController;
+use App\Http\Controllers\ProfileMediaController;
+use App\Http\Controllers\PushSubscriptionController;
 use App\Http\Controllers\UmpPdfController;
 use App\Livewire\Auth\Login;
 use App\Livewire\Dashboard;
@@ -21,6 +23,7 @@ use App\Livewire\Permohonan\PermohonanCreate;
 use App\Livewire\Permohonan\PermohonanDetail;
 use App\Livewire\Permohonan\PermohonanEdit;
 use App\Livewire\Permohonan\PermohonanIndex;
+use App\Livewire\Profile\ProfileIndex;
 use App\Livewire\Reports\LaporanPengeluaranIndex;
 use App\Livewire\Ump\UmpDetail;
 use App\Livewire\Ump\UmpIndex;
@@ -70,6 +73,18 @@ Route::middleware('auth')->group(function () {
 
     // Lampiran Download/Stream
     Route::get('/lampiran/{id}', [LampiranController::class, 'show'])->name('lampiran.show');
+
+    // Profil Pengguna & Media Tanda Tangan / Avatar
+    Route::get('/profil', ProfileIndex::class)->name('profile');
+    Route::get('/profil/media/{user}/{type}', [ProfileMediaController::class, 'show'])
+        ->whereIn('type', ['avatar', 'signature'])
+        ->name('profile.media');
+
+    // Web Push Notification Subscription
+    Route::get('/push/config', [PushSubscriptionController::class, 'config'])->name('push.config');
+    Route::post('/push/subscribe', [PushSubscriptionController::class, 'subscribe'])->name('push.subscribe');
+    Route::delete('/push/subscribe', [PushSubscriptionController::class, 'unsubscribe'])->name('push.unsubscribe');
+    Route::post('/push/test', [PushSubscriptionController::class, 'test'])->name('push.test');
 
     Route::post('/logout', function () {
         Auth::logout();

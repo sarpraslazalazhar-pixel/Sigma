@@ -81,12 +81,21 @@ class PermohonanItGaApprovalTest extends TestCase
 
     public function test_create_component_determines_approver_by_nominal_and_auto_selects_zakat_for_pos_2_4(): void
     {
-        Livewire::actingAs($this->koordinatorIt)
+        // Petugas TU memilih Pos Anggaran 2.4 -> otomatis memilih Sumber Dana Zakat
+        Livewire::actingAs($this->tuSekretariat)
             ->test(PermohonanCreate::class)
+            ->set('user_id', $this->koordinatorIt->id)
             ->assertSet('unit_id', $this->unitIt->id)
             ->assertSet('atasan_id', null)
             ->set('kode_anggaran_id', $this->posSaranaIt->id)
             ->assertSet('sumber_dana_id', $this->sumberDanaZakat->id);
+
+        // Non-TU tidak diperbolehkan memilih kode_anggaran_id secara langsung
+        Livewire::actingAs($this->koordinatorIt)
+            ->test(PermohonanCreate::class)
+            ->assertSet('isTu', false)
+            ->set('kode_anggaran_id', $this->posSaranaIt->id)
+            ->assertSet('kode_anggaran_id', null);
     }
 
     public function test_full_approval_flow_it_ga_to_budget_calculator(): void

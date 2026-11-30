@@ -2,15 +2,18 @@
 
 namespace App\Livewire\Ump;
 
+use App\Models\Approval;
 use App\Models\Lampiran;
 use App\Models\Setting;
 use App\Models\Ump;
 use App\Models\UmpItem;
 use App\Models\User;
+use App\Services\DigitalSignatureService;
 use App\Services\NotificationService;
 use App\Services\UmpWorkflow;
 use Carbon\Carbon;
 use Illuminate\Contracts\View\View;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
@@ -77,7 +80,9 @@ class UmpDetail extends Component
             'verifikator',
             'items.lampiran',
             'penerima.user',
-            'approvals',
+            'approvals.approver',
+            'approvals.expectedSigner.leveling',
+            'approvals.recordedBy',
             'lampiran',
         ])->findOrFail($this->umpId);
     }
@@ -956,6 +961,66 @@ class UmpDetail extends Component
             'stepProgress' => $this->stepProgress,
             'penerimaCandidates' => $this->penerimaCandidates,
             'incompletePenerimaNames' => $this->incompletePenerimaNames,
+            'pendingSignatureApprovals' => $this->pendingSignatureApprovals,
         ]);
+    }
+
+    /**
+     * @return Collection<int, array{approval: Approval, tahap_label: string, expected_name: string, proxy_name: string, can_confirm: bool}>
+     */
+    public function getPendingSignatureApprovalsProperty(): Collection
+    {
+        $ump = $this->ump;
+        if (in_array($ump->status, ['draft', 'perlu_perbaikan', 'dibatalkan'], true)) {
+            return collect();
+        }
+
+        $user = Auth::user();
+        $sigService = new DigitalSignatureService;
+        $latestSiklus = max(1, (int) $ump->approvals->max('siklus'));
+
+        return $ump->approvals
+            ->where('siklus', $latestSiklus)
+            ->where('signature_status', 'pending_confirmation')
+            ->sortBy('id')
+            ->values()
+            ->map(function (Approval $approval) use ($user, $sigService): array {
+                return [
+                    'approval' => $approval,
+                    'tahap_label' => $sigService->labelTahap($approval),
+                    'expected_name' => $approval->expectedSigner?->name ?? 'Pejabat Berwenang',
+                    'proxy_name' => $approval->recordedBy?->name ?? $approval->signer_name ?? 'Petugas TU',
+                    'can_confirm' => $user !== null && $sigService->canUserConfirmSignature($user, $approval),
+                ];
+            });
+    }
+
+    public function confirmPendingSignature(int $approvalId): void
+    {
+        $user = Auth::user();
+        abort_unless($user !== null, 403);
+
+        $approval = Approval::where('approvable_type', Ump::class)
+            ->where('approvable_id', $this->umpId)
+            ->findOrFail($approvalId);
+
+        $sigService = new DigitalSignatureService;
+        abort_unless($sigService->canUserConfirmSignature($user, $approval), 403, 'Anda tidak berwenang menandatangani konfirmasi pada tahap ini.');
+
+        try {
+            $sigService->confirmSignature($approval, $user);
+        } catch (RuntimeException $e) {
+            session()->flash('error', $e->getMessage());
+            $this->dispatch('notify', ['type' => 'error', 'message' => $e->getMessage()]);
+
+            return;
+        }
+
+        $this->loadItems();
+        $this->dispatch('refresh-notifications');
+
+        $msg = 'Tanda tangan digital Anda berhasil dikonfirmasi dan kini tampil di cetak PDF Laporan.';
+        session()->flash('success', $msg);
+        $this->dispatch('notify', ['type' => 'success', 'message' => $msg]);
     }
 }
