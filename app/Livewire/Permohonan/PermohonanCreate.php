@@ -600,7 +600,7 @@ class PermohonanCreate extends Component
                 }
 
                 // Submit langsung melalui workflow
-                return $workflow->submit($p);
+                return $workflow->submit($p, Auth::user());
             });
         } catch (RuntimeException $e) {
             $this->addError('approval_chain', $e->getMessage());

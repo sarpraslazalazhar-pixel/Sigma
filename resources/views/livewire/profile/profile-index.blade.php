@@ -43,8 +43,8 @@
                         <h2 class="text-xs sm:text-sm font-bold text-amber-950">
                             {{ $pendingSignatures->count() }} Dokumen Menunggu Tanda Tangan Digital Anda
                         </h2>
-                        <p class="text-xs text-amber-900 mt-0.5">
-                            Dokumen berikut telah diajukan/disetujui sementara via TU atas nama Anda. Pastikan tanda tangan digital (354 &times; 236 px) Anda tersimpan, lalu buka dokumen untuk membubuhkan TTD ke PDF.
+                        <p class="text-xs text-amber-950 mt-0.5">
+                            Dokumen berikut diajukan atau disetujui sementara melalui perwakilan (TU, Admin, atau Keuangan) atas nama Anda. Pastikan tanda tangan digital (354 &times; 236 px) Anda tersimpan, lalu buka dokumen untuk menyetujui dan membubuhkan TTD ke PDF.
                         </p>
                     </div>
                 </div>

@@ -537,11 +537,21 @@ class PermohonanWorkflow
         if ($permohonan->user_id === $user->id) {
             // Pengecualian sah: TU/Admin mengajukan atas nama Kadiv Keuangan -> Kadiv Keuangan berwenang konfirmasi tahap akhir
             $permohonan->loadMissing('user.unit');
-            if ($permohonan->status === 'diketahui_kadiv'
-                && $permohonan->user?->isKadivKeuangan()
-                && $permohonan->pengusul_id !== null
-                && $permohonan->pengusul_id !== $user->id) {
-                return false;
+            if ($permohonan->status === 'diketahui_kadiv' && $permohonan->user?->isKadivKeuangan()) {
+                if ($permohonan->pengusul_id !== null && $permohonan->pengusul_id !== $user->id) {
+                    return false;
+                }
+
+                $currentCycle = $this->getCurrentCycle($permohonan);
+                $hasProxyPemohon = $permohonan->approvals()
+                    ->where('siklus', $currentCycle)
+                    ->where('tahap', 'pemohon')
+                    ->where('signature_status', 'pending_confirmation')
+                    ->exists();
+
+                if ($hasProxyPemohon) {
+                    return false;
+                }
             }
 
             return true;
@@ -658,11 +668,46 @@ class PermohonanWorkflow
     }
 
     /**
+     * Tentukan pengaju perwakilan bila permohonan tidak diajukan langsung oleh Pejabat Pemohon.
+     */
+    protected function resolveProxySubmitter(
+        Permohonan $locked,
+        User $pemohon,
+        int $currentCycle,
+        ?User $actingUser = null,
+    ): ?User {
+        if ($actingUser !== null && $actingUser->id !== $pemohon->id) {
+            return $actingUser;
+        }
+
+        if ($locked->pengusul_id !== null && $locked->pengusul_id !== $pemohon->id) {
+            return User::with('leveling')->find($locked->pengusul_id);
+        }
+
+        $existingPemohonApproval = Approval::with(['recordedBy.leveling', 'approver.leveling'])
+            ->where('approvable_type', Permohonan::class)
+            ->where('approvable_id', $locked->id)
+            ->where('siklus', $currentCycle)
+            ->where('tahap', 'pemohon')
+            ->where('signature_status', 'pending_confirmation')
+            ->first();
+
+        if ($existingPemohonApproval !== null) {
+            $recorded = $existingPemohonApproval->recordedBy ?? $existingPemohonApproval->approver;
+            if ($recorded !== null && $recorded->id !== $pemohon->id) {
+                return $recorded;
+            }
+        }
+
+        return null;
+    }
+
+    /**
      * Submit permohonan dana dari status Draft atau Perlu Perbaikan.
      */
-    public function submit(Permohonan $permohonan): Permohonan
+    public function submit(Permohonan $permohonan, ?User $actor = null): Permohonan
     {
-        return DB::transaction(function () use ($permohonan) {
+        return DB::transaction(function () use ($permohonan, $actor) {
             $locked = Permohonan::lockForUpdate()->findOrFail($permohonan->id);
 
             if (! in_array($locked->status, ['draft', 'perlu_perbaikan'], true)) {
@@ -708,6 +753,9 @@ class PermohonanWorkflow
                 ? ($maxSiklus + 1)
                 : max(1, $maxSiklus);
 
+            $actingUser = $actor ?? Auth::user();
+            $proxySubmitter = $this->resolveProxySubmitter($locked, $pemohon, $currentCycle, $actingUser);
+
             // Jika Pos Anggaran belum ditetapkan (pengajuan non-TU), arahkan ke TU terlebih dahulu
             if ($locked->kode_anggaran_id === null) {
                 $ta = TahunAnggaran::where('status', 'aktif')->first();
@@ -726,7 +774,7 @@ class PermohonanWorkflow
                 $locked->save();
 
                 (new AuditLogger)->log('permohonan.submitted', $locked, $before, $locked->fresh()->toArray());
-                $this->recordProxyPemohonApprovalIfNeeded($locked, $pemohon, $currentCycle);
+                $this->recordProxyPemohonApprovalIfNeeded($locked, $pemohon, $currentCycle, $proxySubmitter);
                 $this->notifyTuForBudgetAssignment($locked, $currentCycle);
 
                 return $locked;
@@ -746,10 +794,7 @@ class PermohonanWorkflow
                 $locked->no_pengajuan = $this->generateNoPengajuan($unit, $ta->tahun);
             }
 
-            $actingUserId = Auth::id();
-            $isDirectSelfSubmission = $actingUserId !== null
-                ? $actingUserId === $pemohon->id
-                : ($locked->pengusul_id === null || $locked->pengusul_id === $pemohon->id);
+            $isDirectSelfSubmission = $proxySubmitter === null;
 
             return $this->enterApprovalChain(
                 $locked,
@@ -759,6 +804,7 @@ class PermohonanWorkflow
                 $isDirectSelfSubmission,
                 $before,
                 logSubmitted: true,
+                proxySubmitter: $proxySubmitter,
             );
         });
     }
@@ -843,6 +889,8 @@ class PermohonanWorkflow
 
             (new AuditLogger)->log('permohonan.budget_assigned', $locked, $before, $locked->fresh()->toArray());
 
+            $proxySubmitter = $this->resolveProxySubmitter($locked, $pemohon, $currentCycle, null);
+
             $entered = $this->enterApprovalChain(
                 $locked,
                 $pemohon,
@@ -851,6 +899,7 @@ class PermohonanWorkflow
                 isDirectSelfSubmission: false,
                 before: $before,
                 logSubmitted: false,
+                proxySubmitter: $proxySubmitter,
             );
 
             if ($entered->user) {
@@ -886,6 +935,7 @@ class PermohonanWorkflow
         bool $isDirectSelfSubmission,
         array $before,
         bool $logSubmitted,
+        ?User $proxySubmitter = null,
     ): Permohonan {
         if ($chain['auto_approve'] && $isDirectSelfSubmission) {
             // Kadiv Keuangan mengajukan langsung dengan Pos Anggaran -> disetujui otomatis
@@ -925,7 +975,7 @@ class PermohonanWorkflow
         }
 
         if ($chain['auto_skip_step1']) {
-            // Kadiv (non-Keuangan), Manajer Keuangan, atau Kadiv Keuangan via TU -> langsung ke Keuangan ('diketahui_kadiv')
+            // Kadiv (non-Keuangan), Manajer Keuangan, atau Kadiv Keuangan via perwakilan -> langsung ke Keuangan ('diketahui_kadiv')
             $locked->atasan_id = null;
             $locked->total_disetujui = null;
             $locked->status = 'diketahui_kadiv';
@@ -936,7 +986,7 @@ class PermohonanWorkflow
                 (new AuditLogger)->log('permohonan.submitted', $locked, $before, $locked->fresh()->toArray());
             }
 
-            $this->recordProxyPemohonApprovalIfNeeded($locked, $pemohon, $currentCycle);
+            $this->recordProxyPemohonApprovalIfNeeded($locked, $pemohon, $currentCycle, $proxySubmitter);
 
             if ($chain['mode'] === 'kadiv') {
                 $hasKadivStamp = Approval::where('approvable_type', Permohonan::class)
@@ -946,10 +996,10 @@ class PermohonanWorkflow
                     ->exists();
 
                 if (! $hasKadivStamp) {
-                    $pengusulUser = ($locked->pengusul_id !== null && $locked->pengusul_id !== $pemohon->id)
-                        ? User::find($locked->pengusul_id)
-                        : null;
-                    $isTuProxySubmitter = $pengusulUser !== null && (bool) $pengusulUser->is_petugas_input;
+                    $resolvedProxy = $proxySubmitter ?? $this->resolveProxySubmitter($locked, $pemohon, $currentCycle, null);
+                    $isProxySubmitter = $resolvedProxy !== null && $resolvedProxy->id !== $pemohon->id;
+                    $sigService = new DigitalSignatureService;
+                    $proxyRole = $isProxySubmitter ? $sigService->resolveProxyRoleLabel($resolvedProxy) : null;
 
                     Approval::create([
                         'approvable_type' => Permohonan::class,
@@ -957,19 +1007,19 @@ class PermohonanWorkflow
                         'siklus' => $currentCycle,
                         'tahap' => 'kadiv',
                         'keputusan' => 'setuju',
-                        'approver_id' => $isTuProxySubmitter ? $pengusulUser->id : $pemohon->id,
-                        'signer_name' => $isTuProxySubmitter ? $pengusulUser->name : $pemohon->name,
-                        'signer_jabatan' => $isTuProxySubmitter
-                            ? ($pengusulUser->jabatan ?? 'Petugas TU')
+                        'approver_id' => $isProxySubmitter ? $resolvedProxy->id : $pemohon->id,
+                        'signer_name' => $isProxySubmitter ? $resolvedProxy->name : $pemohon->name,
+                        'signer_jabatan' => $isProxySubmitter
+                            ? ($resolvedProxy->jabatan ?: $proxyRole)
                             : ($pemohon->jabatan ?? 'Kepala Divisi'),
                         'signed_at' => now(),
-                        'recorded_by' => Auth::id() ?? $pemohon->id,
-                        'catatan' => $isTuProxySubmitter
-                            ? "Diajukan oleh {$pengusulUser->name} (TU) atas nama {$pemohon->name}."
+                        'recorded_by' => $isProxySubmitter ? $resolvedProxy->id : (Auth::id() ?? $pemohon->id),
+                        'catatan' => $isProxySubmitter
+                            ? "Diajukan oleh {$resolvedProxy->name} ({$proxyRole}) atas nama {$pemohon->name}."
                             : 'Diajukan langsung oleh Kepala Divisi (diteruskan ke Keuangan).',
-                        'signature_status' => $isTuProxySubmitter ? 'pending_confirmation' : 'signed',
+                        'signature_status' => $isProxySubmitter ? 'pending_confirmation' : 'signed',
                         'expected_signer_id' => $pemohon->id,
-                        'signature_confirmed_at' => $isTuProxySubmitter ? null : now(),
+                        'signature_confirmed_at' => $isProxySubmitter ? null : now(),
                     ]);
                 }
             }
@@ -990,23 +1040,23 @@ class PermohonanWorkflow
             (new AuditLogger)->log('permohonan.submitted', $locked, $before, $locked->fresh()->toArray());
         }
 
-        $this->recordProxyPemohonApprovalIfNeeded($locked, $pemohon, $currentCycle);
+        $this->recordProxyPemohonApprovalIfNeeded($locked, $pemohon, $currentCycle, $proxySubmitter);
         $this->notifyNextApprover($locked, $currentCycle);
 
         return $locked;
     }
 
     /**
-     * Catat pengajuan proxy TU atas nama Pejabat Pemohon agar pejabat menerima notifikasi konfirmasi TTD digital.
+     * Catat pengajuan perwakilan atas nama Pejabat Pemohon agar pejabat menerima notifikasi konfirmasi TTD digital.
      */
-    protected function recordProxyPemohonApprovalIfNeeded(Permohonan $locked, User $pemohon, int $currentCycle): void
-    {
-        if ($locked->pengusul_id === null || $locked->pengusul_id === $pemohon->id) {
-            return;
-        }
-
-        $pengusul = User::find($locked->pengusul_id);
-        if (! $pengusul || ! (bool) $pengusul->is_petugas_input) {
+    protected function recordProxyPemohonApprovalIfNeeded(
+        Permohonan $locked,
+        User $pemohon,
+        int $currentCycle,
+        ?User $proxySubmitter = null,
+    ): void {
+        $submitter = $proxySubmitter ?? $this->resolveProxySubmitter($locked, $pemohon, $currentCycle, null);
+        if ($submitter === null || $submitter->id === $pemohon->id) {
             return;
         }
 
@@ -1020,24 +1070,27 @@ class PermohonanWorkflow
             return;
         }
 
+        $sigService = new DigitalSignatureService;
+        $proxyRole = $sigService->resolveProxyRoleLabel($submitter);
+
         $approval = Approval::create([
             'approvable_type' => Permohonan::class,
             'approvable_id' => $locked->id,
             'siklus' => $currentCycle,
             'tahap' => 'pemohon',
             'keputusan' => 'setuju',
-            'approver_id' => $pengusul->id,
-            'signer_name' => $pengusul->name,
-            'signer_jabatan' => $pengusul->jabatan ?: 'Petugas TU',
+            'approver_id' => $submitter->id,
+            'signer_name' => $submitter->name,
+            'signer_jabatan' => $submitter->jabatan ?: $proxyRole,
             'signed_at' => $locked->submitted_at ?? now(),
-            'recorded_by' => Auth::id() ?? $pengusul->id,
-            'catatan' => "Diajukan oleh {$pengusul->name} (TU) atas nama {$pemohon->name}.",
+            'recorded_by' => $submitter->id,
+            'catatan' => "Diajukan oleh {$submitter->name} ({$proxyRole}) atas nama {$pemohon->name}.",
             'signature_status' => 'pending_confirmation',
             'expected_signer_id' => $pemohon->id,
             'signature_confirmed_at' => null,
         ]);
 
-        (new DigitalSignatureService)->notifyExpectedSigner($approval);
+        $sigService->notifyExpectedSigner($approval);
     }
 
     /**
@@ -1302,7 +1355,9 @@ class PermohonanWorkflow
             $catatan = $data['catatan'] ?? null;
             $signedAt = ! empty($data['signed_at']) ? Carbon::parse($data['signed_at']) : now();
 
-            $isProxyTu = (bool) $approver->is_petugas_input;
+            $approver->loadMissing(['leveling', 'unit']);
+            $docDivisiId = $locked->unit?->getDivisiId() ?? $locked->user?->unit?->getDivisiId();
+
             $expectedSigner = match ($tahap) {
                 'atasan' => $chain['step1']['approver'] ?? null,
                 'kadiv' => $chain['mode'] === 'supervisor'
@@ -1311,7 +1366,26 @@ class PermohonanWorkflow
                 'keuangan' => $chain['final_step']['approver'] ?? $this->getKeuanganApprover($locked->pengusul_id ?? $locked->user_id),
                 default => null,
             };
-            $needsSignatureConfirm = $isProxyTu && $expectedSigner !== null && $expectedSigner->id !== $approver->id;
+
+            $isDirectAuthorizedSigner = match ($tahap) {
+                'atasan' => ! $approver->isAdmin()
+                    && ! (bool) $approver->is_petugas_input
+                    && $approver->isManager()
+                    && $approver->unit_id !== null
+                    && $approver->unit_id === $locked->unit_id,
+                'kadiv' => ! $approver->isAdmin()
+                    && ! (bool) $approver->is_petugas_input
+                    && $approver->isKadiv()
+                    && $this->isUserInDivision($approver, $docDivisiId),
+                'keuangan' => ! $approver->isAdmin()
+                    && ! (bool) $approver->is_petugas_input
+                    && $approver->isKadivKeuangan(),
+                default => false,
+            };
+
+            $needsSignatureConfirm = ! $isDirectAuthorizedSigner
+                && $expectedSigner !== null
+                && $expectedSigner->id !== $approver->id;
 
             $approval = Approval::create([
                 'approvable_type' => Permohonan::class,

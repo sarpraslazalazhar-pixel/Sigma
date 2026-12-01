@@ -217,6 +217,7 @@
         </h2>
 
         @php
+            $sigService = new \App\Services\DigitalSignatureService;
             $latestSiklus = (new \App\Services\PermohonanWorkflow)->getCurrentCycle($permohonan);
             $approvalsByTahap = $permohonan->approvals->where('siklus', $latestSiklus)->keyBy('tahap');
             $signerPemohon = $approvalsByTahap->get('pemohon');
@@ -228,6 +229,9 @@
             $signerKadiv = $approvalsByTahap->get('kadiv');
             $signerKeuangan = $approvalsByTahap->get('keuangan');
             $creatorLeveling = $permohonan->user?->leveling?->nama ?? ($permohonan->user?->jabatan ?? 'Supervisor');
+            $resolveStepProxyRole = fn (?\App\Models\Approval $appr): string => $appr !== null
+                ? $sigService->resolveProxyRoleLabel($sigService->resolveProxyActor($appr))
+                : 'Perwakilan';
 
             $isStep1Done = in_array($permohonan->status, ['menunggu_kadiv', 'diketahui_kadiv', 'disetujui_keuangan', 'dicairkan', 'selesai'], true);
             $isKadivDone = in_array($permohonan->status, ['diketahui_kadiv', 'disetujui_keuangan', 'dicairkan', 'selesai'], true);
@@ -242,6 +246,7 @@
                     'date' => $permohonan->submitted_at,
                     'signer' => $permohonan->user?->name,
                     'pending_sig' => (bool) $signerPemohon?->isPendingSignatureConfirmation(),
+                    'proxy_role' => $resolveStepProxyRole($signerPemohon),
                     'notes' => null,
                 ],
             ];
@@ -255,6 +260,7 @@
                     'date' => $signerTu?->signed_at,
                     'signer' => $signerTu?->signer_name,
                     'pending_sig' => false,
+                    'proxy_role' => 'TU',
                     'notes' => $signerTu?->catatan,
                 ];
             }
@@ -268,6 +274,7 @@
                     'date' => $signerKeuangan?->signed_at ?? $permohonan->submitted_at,
                     'signer' => $signerKeuangan?->signer_name ?? $permohonan->user?->name,
                     'pending_sig' => (bool) $signerKeuangan?->isPendingSignatureConfirmation(),
+                    'proxy_role' => $resolveStepProxyRole($signerKeuangan),
                     'notes' => $signerKeuangan?->catatan,
                 ];
             } else {
@@ -281,6 +288,7 @@
                         'date' => $signerStep1?->signed_at,
                         'signer' => $signerStep1?->signer_name,
                         'pending_sig' => (bool) $signerStep1?->isPendingSignatureConfirmation(),
+                        'proxy_role' => $resolveStepProxyRole($signerStep1),
                         'notes' => $signerStep1?->catatan,
                     ];
                 }
@@ -295,6 +303,7 @@
                         'date' => $signerKadiv?->signed_at,
                         'signer' => $signerKadiv?->signer_name,
                         'pending_sig' => (bool) $signerKadiv?->isPendingSignatureConfirmation(),
+                        'proxy_role' => $resolveStepProxyRole($signerKadiv),
                         'notes' => $signerKadiv?->catatan,
                     ];
                 }
@@ -309,6 +318,7 @@
                         'date' => $signerKeuangan?->signed_at,
                         'signer' => $signerKeuangan?->signer_name,
                         'pending_sig' => (bool) $signerKeuangan?->isPendingSignatureConfirmation(),
+                        'proxy_role' => $resolveStepProxyRole($signerKeuangan),
                         'notes' => $signerKeuangan?->catatan,
                     ];
                 }
@@ -374,8 +384,8 @@
                         <div class="pt-1 border-t border-emerald-100 text-[11px] text-emerald-900">
                             <span class="font-semibold block truncate">{{ $step['signer'] }}</span>
                             @if (! empty($step['pending_sig']))
-                                <span class="inline-flex items-center px-1.5 py-0.5 rounded-full text-[9px] font-semibold bg-amber-100 text-amber-900 mt-0.5">
-                                    Menunggu TTD Pejabat (Via TU)
+                                <span class="inline-flex items-center px-1.5 py-0.5 rounded-full text-[9px] font-semibold bg-amber-100 text-amber-950 mt-0.5">
+                                    Menunggu TTD Pejabat (Via {{ $step['proxy_role'] ?? 'Perwakilan' }})
                                 </span>
                             @endif
                             @if ($step['date'])

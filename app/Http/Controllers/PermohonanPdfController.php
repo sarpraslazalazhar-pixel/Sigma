@@ -20,9 +20,9 @@ class PermohonanPdfController extends Controller
             'sumberDana',
             'items.asnaf',
             'items.programUtama',
-            'approvals.approver',
+            'approvals.approver.leveling',
             'approvals.expectedSigner.leveling',
-            'approvals.recordedBy',
+            'approvals.recordedBy.leveling',
         ])->findOrFail($id);
 
         abort_unless(Auth::user()?->can('view', $permohonan), 403, 'Anda tidak memiliki hak akses untuk mencetak permohonan ini.');

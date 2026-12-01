@@ -673,7 +673,7 @@ class PermohonanEdit extends Component
                     $workflow->simpanLampiranPermohonan($p, Auth::user(), $file);
                 }
 
-                return $workflow->submit($p);
+                return $workflow->submit($p, Auth::user());
             });
         } catch (RuntimeException $e) {
             $this->addError('approval_chain', $e->getMessage());

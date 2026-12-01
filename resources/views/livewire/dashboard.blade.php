@@ -3,7 +3,7 @@
     <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
             <div class="flex items-center gap-2 mb-1">
-                <span class="text-xs font-semibold text-slate-500">Selamat Datang, {{ auth()->user()?->name }}</span>
+                <span class="text-xs font-semibold text-slate-500">Assalamua'alaikum, {{ auth()->user()?->name }}</span>
                 <span class="text-slate-300">•</span>
                 <span class="text-xs text-slate-500">Kondisi Anggaran Tahun {{ $daftarTahun->firstWhere('id', $tahunAnggaranId)?->tahun ?? date('Y') }}</span>
             </div>
@@ -34,8 +34,8 @@
                         <h2 class="text-xs sm:text-sm font-bold text-amber-950">
                             Pengingat: {{ $pendingSignatureReminders->count() }} Dokumen Menunggu Tanda Tangan Digital Anda
                         </h2>
-                        <p class="text-xs text-amber-900 mt-0.5">
-                            Dokumen berikut telah diajukan/disetujui melalui Petugas TU. Mohon konfirmasi tanda tangan digital Anda untuk cetak PDF.
+                        <p class="text-xs text-amber-950 mt-0.5">
+                            Dokumen berikut diajukan atau disetujui sementara melalui perwakilan (TU, Admin, atau Keuangan) atas nama Anda. Buka dokumen untuk menyetujui dan membubuhkan tanda tangan digital Anda untuk cetak PDF.
                         </p>
                     </div>
                 </div>

@@ -18,6 +18,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
+use InvalidArgumentException;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
 use Livewire\Component;
@@ -65,6 +66,17 @@ class UmpDetail extends Component
 
     public string $approvalNotes = '';
 
+    // Modal Minta Perbaikan / Pembatalan dari Panel Konfirmasi TTD Pejabat
+    public bool $showPendingSigActionModal = false;
+
+    public ?int $pendingSigActionApprovalId = null;
+
+    public string $pendingSigActionType = ''; // 'perlu_perbaikan' | 'batal'
+
+    public string $pendingSigActionNotes = '';
+
+    public string $pendingSigActionTahapLabel = '';
+
     public function mount(int $id): void
     {
         $this->umpId = $id;
@@ -80,9 +92,9 @@ class UmpDetail extends Component
             'verifikator',
             'items.lampiran',
             'penerima.user',
-            'approvals.approver',
+            'approvals.approver.leveling',
             'approvals.expectedSigner.leveling',
-            'approvals.recordedBy',
+            'approvals.recordedBy.leveling',
             'lampiran',
         ])->findOrFail($this->umpId);
     }
@@ -966,7 +978,17 @@ class UmpDetail extends Component
     }
 
     /**
-     * @return Collection<int, array{approval: Approval, tahap_label: string, expected_name: string, proxy_name: string, can_confirm: bool}>
+     * @return Collection<int, array{
+     *     approval: Approval,
+     *     tahap_label: string,
+     *     expected_name: string,
+     *     proxy_role: string,
+     *     proxy_name: string,
+     *     can_confirm: bool,
+     *     can_reject_or_revise: bool,
+     *     rejection_blocked_reason: ?string,
+     *     doc_type: string,
+     * }>
      */
     public function getPendingSignatureApprovalsProperty(): Collection
     {
@@ -985,12 +1007,22 @@ class UmpDetail extends Component
             ->sortBy('id')
             ->values()
             ->map(function (Approval $approval) use ($user, $sigService): array {
+                $proxyActor = $sigService->resolveProxyActor($approval);
+                $canConfirm = $user !== null && $sigService->canUserConfirmSignature($user, $approval);
+                $canRejectOrRevise = $user !== null && $sigService->canUserRejectOrReviseSignature($user, $approval);
+
                 return [
                     'approval' => $approval,
                     'tahap_label' => $sigService->labelTahap($approval),
                     'expected_name' => $approval->expectedSigner?->name ?? 'Pejabat Berwenang',
-                    'proxy_name' => $approval->recordedBy?->name ?? $approval->signer_name ?? 'Petugas TU',
-                    'can_confirm' => $user !== null && $sigService->canUserConfirmSignature($user, $approval),
+                    'proxy_role' => $sigService->resolveProxyRoleLabel($proxyActor),
+                    'proxy_name' => $proxyActor?->name ?? $approval->signer_name ?? 'Perwakilan',
+                    'can_confirm' => $canConfirm,
+                    'can_reject_or_revise' => $canRejectOrRevise,
+                    'rejection_blocked_reason' => ($canConfirm && ! $canRejectOrRevise)
+                        ? $sigService->getSignatureRejectionBlockedReason($approval)
+                        : null,
+                    'doc_type' => 'ump',
                 ];
             });
     }
@@ -1017,9 +1049,100 @@ class UmpDetail extends Component
         }
 
         $this->loadItems();
+        unset($this->ump, $this->pendingSignatureApprovals);
         $this->dispatch('refresh-notifications');
 
         $msg = 'Tanda tangan digital Anda berhasil dikonfirmasi dan kini tampil di cetak PDF Laporan.';
+        session()->flash('success', $msg);
+        $this->dispatch('notify', ['type' => 'success', 'message' => $msg]);
+    }
+
+    public function openPendingSigActionModal(int $approvalId, string $decision): void
+    {
+        if (! in_array($decision, ['perlu_perbaikan', 'batal'], true)) {
+            abort(400, 'Tindakan konfirmasi tanda tangan tidak dikenal.');
+        }
+
+        $user = Auth::user();
+        abort_unless($user !== null, 403);
+
+        $approval = Approval::with('approvable')
+            ->where('approvable_type', Ump::class)
+            ->where('approvable_id', $this->umpId)
+            ->findOrFail($approvalId);
+
+        $sigService = new DigitalSignatureService;
+        abort_unless($sigService->canUserConfirmSignature($user, $approval), 403, 'Anda tidak berwenang memproses konfirmasi pada tahap ini.');
+
+        if (! $sigService->canUserRejectOrReviseSignature($user, $approval)) {
+            $reason = $sigService->getSignatureRejectionBlockedReason($approval)
+                ?? 'Laporan UMP tidak dapat diminta perbaikan atau dibatalkan pada status saat ini.';
+            session()->flash('error', $reason);
+            $this->dispatch('notify', ['type' => 'error', 'message' => $reason]);
+
+            return;
+        }
+
+        $this->resetValidation('pendingSigActionNotes');
+        $this->pendingSigActionApprovalId = $approval->id;
+        $this->pendingSigActionType = $decision;
+        $this->pendingSigActionNotes = '';
+        $this->pendingSigActionTahapLabel = $sigService->labelTahap($approval);
+        $this->showPendingSigActionModal = true;
+    }
+
+    public function closePendingSigActionModal(): void
+    {
+        $this->showPendingSigActionModal = false;
+        $this->pendingSigActionApprovalId = null;
+        $this->pendingSigActionType = '';
+        $this->pendingSigActionNotes = '';
+        $this->pendingSigActionTahapLabel = '';
+        $this->resetValidation('pendingSigActionNotes');
+    }
+
+    public function submitPendingSigAction(): void
+    {
+        $user = Auth::user();
+        abort_unless($user !== null, 403);
+
+        if ($this->pendingSigActionApprovalId === null || ! in_array($this->pendingSigActionType, ['perlu_perbaikan', 'batal'], true)) {
+            abort(400, 'Tindakan konfirmasi tanda tangan tidak valid.');
+        }
+
+        $this->validate([
+            'pendingSigActionNotes' => ['required', 'string', 'min:5'],
+        ], [
+            'pendingSigActionNotes.required' => 'Catatan alasan wajib diisi.',
+            'pendingSigActionNotes.min' => 'Catatan alasan minimal 5 karakter.',
+        ]);
+
+        $approval = Approval::with('approvable')
+            ->where('approvable_type', Ump::class)
+            ->where('approvable_id', $this->umpId)
+            ->findOrFail($this->pendingSigActionApprovalId);
+
+        $sigService = new DigitalSignatureService;
+        abort_unless($sigService->canUserConfirmSignature($user, $approval), 403, 'Anda tidak berwenang memproses konfirmasi pada tahap ini.');
+
+        try {
+            $sigService->rejectOrReviseFromSignature($approval, $user, $this->pendingSigActionType, $this->pendingSigActionNotes);
+        } catch (InvalidArgumentException|RuntimeException $e) {
+            $this->addError('pendingSigActionNotes', $e->getMessage());
+            $this->dispatch('notify', ['type' => 'error', 'message' => $e->getMessage()]);
+
+            return;
+        }
+
+        $msg = $this->pendingSigActionType === 'batal'
+            ? 'Laporan UMP berhasil dibatalkan (void) berdasarkan konfirmasi pejabat.'
+            : 'Laporan UMP dikembalikan untuk perbaikan berdasarkan konfirmasi pejabat.';
+
+        $this->closePendingSigActionModal();
+        $this->loadItems();
+        unset($this->ump, $this->pendingSignatureApprovals, $this->isEditable, $this->stepProgress);
+        $this->dispatch('refresh-notifications');
+
         session()->flash('success', $msg);
         $this->dispatch('notify', ['type' => 'success', 'message' => $msg]);
     }

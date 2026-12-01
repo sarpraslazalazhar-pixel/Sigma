@@ -307,6 +307,32 @@ class UmpWorkflow
     }
 
     /**
+     * Tentukan Manager Keuangan aktif sebagai target TTD tahap Manajer Keuangan.
+     */
+    public function resolveExpectedManagerKeuangan(?int $excludeUserId = null): ?User
+    {
+        return User::where('is_active', true)
+            ->where('role', 'keuangan')
+            ->when($excludeUserId !== null, fn ($q) => $q->where('id', '!=', $excludeUserId))
+            ->whereHas('leveling', fn ($q) => $q->where('urutan', 2))
+            ->orderBy('id')
+            ->first();
+    }
+
+    /**
+     * Tentukan Kepala Divisi Keuangan aktif sebagai target TTD tahap Kepala Keuangan.
+     */
+    public function resolveExpectedKepalaKeuangan(?int $excludeUserId = null): ?User
+    {
+        return User::where('is_active', true)
+            ->where('role', 'keuangan')
+            ->when($excludeUserId !== null, fn ($q) => $q->where('id', '!=', $excludeUserId))
+            ->whereHas('leveling', fn ($q) => $q->where('urutan', '>=', 3))
+            ->orderBy('id')
+            ->first();
+    }
+
+    /**
      * Ajukan UMP oleh Penanggung Jawab untuk tanda tangan berjenjang (FR-UMP-4).
      */
     public function submitByPj(Ump $ump, User $user, string $catatan = ''): Ump
@@ -333,7 +359,7 @@ class UmpWorkflow
             }
 
             $ump->loadMissing('pj');
-            $isProxyTu = (bool) $user->is_petugas_input && $ump->pj !== null && $ump->pj_id !== $user->id;
+            $isProxySubmit = $ump->pj !== null && $ump->pj_id !== $user->id;
 
             $pjApproval = Approval::create([
                 'approvable_type' => Ump::class,
@@ -347,9 +373,9 @@ class UmpWorkflow
                 'signed_at' => now(),
                 'recorded_by' => $user->id,
                 'catatan' => $catatan !== '' ? $catatan : null,
-                'signature_status' => $isProxyTu ? 'pending_confirmation' : 'signed',
-                'expected_signer_id' => $isProxyTu ? $ump->pj_id : $user->id,
-                'signature_confirmed_at' => $isProxyTu ? null : now(),
+                'signature_status' => $isProxySubmit ? 'pending_confirmation' : 'signed',
+                'expected_signer_id' => $isProxySubmit ? $ump->pj_id : $user->id,
+                'signature_confirmed_at' => $isProxySubmit ? null : now(),
             ]);
 
             $ump->status = 'ttd_pj';
@@ -360,7 +386,7 @@ class UmpWorkflow
 
             (new AuditLogger)->log('ump.submitted_pj', $ump, $before, $ump->fresh()->toArray());
 
-            if ($isProxyTu) {
+            if ($isProxySubmit) {
                 (new DigitalSignatureService)->notifyExpectedSigner($pjApproval);
             }
 
@@ -464,9 +490,33 @@ class UmpWorkflow
             $before = $locked->toArray();
 
             $siklus = max(1, (int) $locked->approvals()->max('siklus'));
-            $isProxyTu = (bool) $approver->is_petugas_input && $tahap === 'ttd_kadiv';
-            $expectedSigner = $isProxyTu ? $this->resolveExpectedDiperiksaOleh($locked) : $approver;
-            $needsSignatureConfirm = $isProxyTu && $expectedSigner !== null && $expectedSigner->id !== $approver->id;
+            $approver->loadMissing(['unit', 'leveling']);
+
+            $isDirectAuthorizedSigner = match ($tahap) {
+                'ttd_kadiv' => ! $approver->isAdmin()
+                    && ! (bool) $approver->is_petugas_input
+                    && $this->canApproveDiperiksaOleh($approver, $locked),
+                'ttd_manager_keuangan' => ! $approver->isAdmin()
+                    && ! (bool) $approver->is_petugas_input
+                    && $this->canApproveManagerKeuangan($approver),
+                'ttd_kepala_keuangan' => ! $approver->isAdmin()
+                    && ! (bool) $approver->is_petugas_input
+                    && $this->canApproveKepalaKeuangan($approver),
+                default => false,
+            };
+
+            $expectedSigner = $isDirectAuthorizedSigner
+                ? $approver
+                : match ($tahap) {
+                    'ttd_kadiv' => $this->resolveExpectedDiperiksaOleh($locked),
+                    'ttd_manager_keuangan' => $this->resolveExpectedManagerKeuangan($approver->id),
+                    'ttd_kepala_keuangan' => $this->resolveExpectedKepalaKeuangan($approver->id),
+                    default => null,
+                };
+
+            $needsSignatureConfirm = ! $isDirectAuthorizedSigner
+                && $expectedSigner !== null
+                && $expectedSigner->id !== $approver->id;
 
             $approval = Approval::create([
                 'approvable_type' => Ump::class,

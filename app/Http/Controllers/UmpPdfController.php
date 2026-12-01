@@ -15,9 +15,9 @@ class UmpPdfController extends Controller
             'pj',
             'items',
             'penerima.user',
-            'approvals.approver',
+            'approvals.approver.leveling',
             'approvals.expectedSigner.leveling',
-            'approvals.recordedBy',
+            'approvals.recordedBy.leveling',
             'lampiran',
         ])->findOrFail($id);
 

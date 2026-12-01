@@ -173,6 +173,8 @@ class VerifikasiKeuangan
                     'catatan' => $note,
                 ]);
 
+                (new DigitalSignatureService)->supersedePendingForDocument($ump, $siklus);
+
                 if ($ump->pj && $ump->pj->is_active) {
                     NotificationService::kirim($ump->pj, 'dokumen_diputuskan', [
                         'judul' => 'Kelengkapan Laporan Perlu Perbaikan',

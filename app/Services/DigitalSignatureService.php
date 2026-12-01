@@ -7,10 +7,12 @@ use App\Models\Permohonan;
 use App\Models\Ump;
 use App\Models\User;
 use Carbon\Carbon;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use InvalidArgumentException;
 use RuntimeException;
 
 class DigitalSignatureService
@@ -83,6 +85,42 @@ class DigitalSignatureService
     }
 
     /**
+     * Tentukan aktor perwakilan yang mencatat persetujuan/pengajuan atas nama pejabat.
+     */
+    public function resolveProxyActor(Approval $approval): ?User
+    {
+        $approval->loadMissing(['recordedBy.leveling', 'approver.leveling']);
+
+        return $approval->recordedBy ?? $approval->approver;
+    }
+
+    /**
+     * Label ringkas peran perwakilan (TU, Admin, Keuangan, atau jabatan user).
+     */
+    public function resolveProxyRoleLabel(?User $actor): string
+    {
+        if ($actor === null) {
+            return 'Perwakilan';
+        }
+
+        if ((bool) $actor->is_petugas_input) {
+            return 'TU';
+        }
+
+        if ($actor->isAdmin()) {
+            return 'Admin';
+        }
+
+        if ($actor->isKeuangan()) {
+            return 'Keuangan';
+        }
+
+        $actor->loadMissing('leveling');
+
+        return $actor->jabatan ?: ($actor->leveling?->nama ?? 'Perwakilan');
+    }
+
+    /**
      * Siapkan data tampilan kotak tanda tangan PDF agar konsisten di Permohonan, PPD, dan UMP.
      *
      * @return array{
@@ -103,14 +141,19 @@ class DigitalSignatureService
         string $emptyRole = '',
     ): array {
         if ($approval !== null) {
+            $approval->loadMissing(['recordedBy.leveling', 'approver.leveling', 'expectedSigner.leveling']);
+
             if ($approval->signature_status === 'pending_confirmation') {
                 $expected = $approval->expectedSigner ?? $fallbackUser;
+                $proxyActor = $this->resolveProxyActor($approval);
+                $proxyRole = $this->resolveProxyRoleLabel($proxyActor);
+                $proxyName = $proxyActor?->name ?? $approval->signer_name;
 
                 return [
                     'status' => 'pending_confirmation',
                     'image_uri' => null,
                     'badge_text' => 'Menunggu TTD Pejabat',
-                    'sub_text' => 'Via TU: '.$approval->signer_name,
+                    'sub_text' => "Via {$proxyRole}: {$proxyName}",
                     'name' => $expected?->name ?? $emptyName,
                     'jabatan' => $expected?->jabatan ?: ($expected?->leveling?->nama ?: $emptyRole),
                     'date' => $approval->signed_at,
@@ -248,12 +291,271 @@ class DigitalSignatureService
     }
 
     /**
-     * Pejabat menandatangani dan mengonfirmasi approval yang sebelumnya disetujui / diajukan via TU.
+     * Cek apakah pejabat penanda tangan boleh menolak atau meminta perbaikan dari panel konfirmasi TTD.
+     */
+    public function canUserRejectOrReviseSignature(User $user, Approval $approval): bool
+    {
+        if (! $this->canUserConfirmSignature($user, $approval)) {
+            return false;
+        }
+
+        $approvable = $approval->approvable;
+        if ($approvable instanceof Permohonan) {
+            return in_array($approvable->status, ['menunggu_tu', 'diajukan', 'menunggu_kadiv', 'diketahui_kadiv', 'disetujui_keuangan'], true)
+                && ! $approvable->pencairan()->where('status', '!=', 'dibatalkan')->exists();
+        }
+
+        if ($approvable instanceof Ump) {
+            return in_array($approvable->status, ['ttd_pj', 'ttd_manager_keuangan', 'ttd_kepala_keuangan'], true);
+        }
+
+        return false;
+    }
+
+    /**
+     * Penjelasan jika penolakan/perbaikan dari panel konfirmasi TTD tidak diizinkan pada status saat ini.
+     */
+    public function getSignatureRejectionBlockedReason(Approval $approval): ?string
+    {
+        $approvable = $approval->approvable;
+        if ($approvable instanceof Permohonan) {
+            if ($approvable->status === 'dicairkan' || $approvable->pencairan()->where('status', '!=', 'dibatalkan')->exists()) {
+                return 'Dana sudah dicairkan (PPD aktif). Pembatalan hanya dapat dilakukan setelah pencairan dibatalkan.';
+            }
+
+            if ($approvable->status === 'selesai') {
+                return 'Permohonan sudah selesai dan realisasi tercatat, sehingga tidak dapat ditolak atau diminta perbaikan.';
+            }
+        }
+
+        if ($approvable instanceof Ump && $approvable->status === 'selesai') {
+            return 'Laporan UMP sudah selesai dan realisasi tercatat, sehingga tidak dapat diminta perbaikan atau dibatalkan.';
+        }
+
+        return null;
+    }
+
+    /**
+     * Pejabat menolak atau meminta perbaikan dokumen melalui panel konfirmasi TTD digital.
+     */
+    public function rejectOrReviseFromSignature(Approval $approval, User $signer, string $decision, string $catatan): Model
+    {
+        $cleanNote = trim($catatan);
+        if (mb_strlen($cleanNote) < 5) {
+            throw new InvalidArgumentException('Catatan alasan minimal 5 karakter.');
+        }
+
+        return DB::transaction(function () use ($approval, $signer, $decision, $cleanNote): Model {
+            $lockedApproval = Approval::with(['approvable', 'recordedBy', 'approver'])
+                ->lockForUpdate()
+                ->findOrFail($approval->id);
+
+            if (! $this->canUserConfirmSignature($signer, $lockedApproval)) {
+                throw new AuthorizationException('Anda tidak berwenang memproses konfirmasi tanda tangan pada tahap ini.');
+            }
+
+            $approvable = $lockedApproval->approvable;
+            if (! $approvable) {
+                throw new RuntimeException('Dokumen terkait tidak ditemukan.');
+            }
+
+            if ($approvable instanceof Permohonan) {
+                $lockedDoc = Permohonan::with(['items', 'user', 'pengusul'])->lockForUpdate()->findOrFail($approvable->id);
+                $lockedApproval->setRelation('approvable', $lockedDoc);
+
+                if (! $this->canUserRejectOrReviseSignature($signer, $lockedApproval)) {
+                    throw new RuntimeException($this->getSignatureRejectionBlockedReason($lockedApproval) ?? 'Dokumen tidak dapat ditolak atau diminta perbaikan pada status saat ini.');
+                }
+
+                if (! in_array($decision, ['perlu_perbaikan', 'tolak'], true)) {
+                    throw new InvalidArgumentException('Keputusan konfirmasi tidak valid untuk Permohonan.');
+                }
+
+                $oldStatus = $lockedDoc->status;
+                $siklus = (new PermohonanWorkflow)->getCurrentCycle($lockedDoc);
+                $tahapAksi = $decision === 'tolak' ? 'penolakan' : 'revisi';
+                $newStatus = $decision === 'tolak' ? 'ditolak' : 'perlu_perbaikan';
+                $tahapLabel = $this->labelTahap($lockedApproval);
+                $recordedNote = "Penolakan konfirmasi TTD tahap {$tahapLabel}: {$cleanNote}";
+
+                $lockedDoc->status = $newStatus;
+                $lockedDoc->persetujuan_sementara = null;
+                $lockedDoc->atasan_id = null;
+                if ($oldStatus === 'disetujui_keuangan') {
+                    $lockedDoc->total_disetujui = null;
+                    $lockedDoc->items()->update(['jumlah_disetujui' => null]);
+                }
+                $lockedDoc->save();
+
+                $this->supersedePendingForDocument($lockedDoc, $siklus);
+
+                $signer->loadMissing('leveling');
+                Approval::updateOrCreate(
+                    [
+                        'approvable_type' => Permohonan::class,
+                        'approvable_id' => $lockedDoc->id,
+                        'siklus' => $siklus,
+                        'tahap' => $tahapAksi,
+                    ],
+                    [
+                        'keputusan' => $decision,
+                        'approver_id' => $signer->id,
+                        'signer_name' => $signer->name,
+                        'signer_jabatan' => $signer->jabatan ?: ($signer->leveling?->nama ?? ucfirst($signer->role)),
+                        'signed_at' => now(),
+                        'recorded_by' => $signer->id,
+                        'catatan' => $recordedNote,
+                        'signature_status' => 'signed',
+                        'expected_signer_id' => $signer->id,
+                        'signature_confirmed_at' => now(),
+                    ]
+                );
+
+                (new AuditLogger)->log(
+                    "permohonan.signature_{$tahapAksi}",
+                    $lockedDoc,
+                    ['status' => $oldStatus],
+                    [
+                        'status' => $newStatus,
+                        'approval_id' => $lockedApproval->id,
+                        'tahap' => $lockedApproval->tahap,
+                        'catatan' => $cleanNote,
+                    ]
+                );
+
+                $recipients = collect([$lockedDoc->user, $lockedApproval->recordedBy, $lockedDoc->pengusul])
+                    ->filter(fn (?User $u): bool => $u !== null && $u->is_active && $u->id !== $signer->id)
+                    ->unique('id')
+                    ->values();
+
+                $judul = $decision === 'tolak' ? 'Permohonan Dana Ditolak Pejabat' : 'Permohonan Dana Perlu Perbaikan';
+                $statusText = $decision === 'tolak' ? 'ditolak' : 'diminta perbaikan';
+                $docNo = $lockedDoc->no_pengajuan ?: "#{$lockedDoc->id}";
+
+                foreach ($recipients as $recipient) {
+                    NotificationService::kirim(
+                        $recipient,
+                        'dokumen_diputuskan',
+                        [
+                            'judul' => $judul,
+                            'pesan' => "Permohonan dana {$docNo} {$statusText} oleh {$signer->name} saat konfirmasi TTD tahap {$tahapLabel}: {$cleanNote}",
+                            'url' => route('permohonan.detail', $lockedDoc->id),
+                            'jenis' => 'permohonan',
+                            'entity_id' => $lockedDoc->id,
+                            'keputusan' => $decision,
+                        ],
+                        "putusan_sig_{$lockedApproval->id}_{$tahapAksi}_{$recipient->id}"
+                    );
+                }
+
+                return $lockedDoc->fresh();
+            }
+
+            if ($approvable instanceof Ump) {
+                $lockedDoc = Ump::with(['pencairan', 'pj'])->lockForUpdate()->findOrFail($approvable->id);
+                $lockedApproval->setRelation('approvable', $lockedDoc);
+
+                if (! $this->canUserRejectOrReviseSignature($signer, $lockedApproval)) {
+                    throw new RuntimeException($this->getSignatureRejectionBlockedReason($lockedApproval) ?? 'Laporan UMP tidak dapat diminta perbaikan atau dibatalkan pada status saat ini.');
+                }
+
+                if (! in_array($decision, ['perlu_perbaikan', 'batal'], true)) {
+                    throw new InvalidArgumentException('Keputusan konfirmasi tidak valid untuk Laporan UMP.');
+                }
+
+                $oldStatus = $lockedDoc->status;
+                $siklus = max(1, (int) $lockedDoc->approvals()->max('siklus'));
+                $tahapAksi = $decision === 'batal' ? 'pembatalan' : 'revisi';
+                $newStatus = $decision === 'batal' ? 'dibatalkan' : 'perlu_perbaikan';
+                $tahapLabel = $this->labelTahap($lockedApproval);
+                $recordedNote = "Penolakan konfirmasi TTD tahap {$tahapLabel}: {$cleanNote}";
+
+                $lockedDoc->status = $newStatus;
+                if ($decision === 'perlu_perbaikan') {
+                    $lockedDoc->verifikasi_keuangan_at = null;
+                    $lockedDoc->verifikasi_keuangan_oleh = null;
+                    $lockedDoc->verifikasi_keuangan_catatan = null;
+                }
+                $lockedDoc->save();
+
+                $this->supersedePendingForDocument($lockedDoc, $siklus);
+
+                $signer->loadMissing('leveling');
+                Approval::updateOrCreate(
+                    [
+                        'approvable_type' => Ump::class,
+                        'approvable_id' => $lockedDoc->id,
+                        'siklus' => $siklus,
+                        'tahap' => $tahapAksi,
+                    ],
+                    [
+                        'keputusan' => $decision,
+                        'approver_id' => $signer->id,
+                        'signer_name' => $signer->name,
+                        'signer_jabatan' => $signer->jabatan ?: ($signer->leveling?->nama ?? ucfirst($signer->role)),
+                        'signed_at' => now(),
+                        'recorded_by' => $signer->id,
+                        'catatan' => $recordedNote,
+                        'signature_status' => 'signed',
+                        'expected_signer_id' => $signer->id,
+                        'signature_confirmed_at' => now(),
+                    ]
+                );
+
+                (new AuditLogger)->log(
+                    "ump.signature_{$tahapAksi}",
+                    $lockedDoc,
+                    ['status' => $oldStatus],
+                    [
+                        'status' => $newStatus,
+                        'approval_id' => $lockedApproval->id,
+                        'tahap' => $lockedApproval->tahap,
+                        'catatan' => $cleanNote,
+                    ]
+                );
+
+                $recipients = collect([$lockedDoc->pj, $lockedApproval->recordedBy])
+                    ->filter(fn (?User $u): bool => $u !== null && $u->is_active && $u->id !== $signer->id)
+                    ->unique('id')
+                    ->values();
+
+                $docNo = $lockedDoc->pencairan?->no_ppd ?? "Laporan #{$lockedDoc->id}";
+                $judul = $decision === 'batal' ? 'Laporan UMP Dibatalkan Pejabat' : 'Laporan UMP Perlu Perbaikan';
+                $statusText = $decision === 'batal' ? 'dibatalkan (void)' : 'diminta perbaikan';
+
+                foreach ($recipients as $recipient) {
+                    NotificationService::kirim(
+                        $recipient,
+                        'dokumen_diputuskan',
+                        [
+                            'judul' => $judul,
+                            'no_ppd' => $lockedDoc->pencairan?->no_ppd,
+                            'pesan' => "Laporan No. PPD {$docNo} {$statusText} oleh {$signer->name} saat konfirmasi TTD tahap {$tahapLabel}: {$cleanNote}",
+                            'url' => route('ump.detail', $lockedDoc->id),
+                            'jenis' => 'ump',
+                            'entity_id' => $lockedDoc->id,
+                            'keputusan' => $decision,
+                        ],
+                        "putusan_sig_{$lockedApproval->id}_{$tahapAksi}_{$recipient->id}"
+                    );
+                }
+
+                return $lockedDoc->fresh();
+            }
+
+            throw new RuntimeException('Jenis dokumen tidak didukung.');
+        });
+    }
+
+    /**
+     * Pejabat menandatangani dan mengonfirmasi approval yang sebelumnya disetujui / diajukan oleh perwakilan.
      */
     public function confirmSignature(Approval $approval, User $signer): Approval
     {
         return DB::transaction(function () use ($approval, $signer): Approval {
-            $locked = Approval::with('approvable')->lockForUpdate()->findOrFail($approval->id);
+            $locked = Approval::with(['approvable', 'expectedSigner', 'recordedBy'])
+                ->lockForUpdate()
+                ->findOrFail($approval->id);
 
             if (! $this->canUserConfirmSignature($signer, $locked)) {
                 throw new RuntimeException('Anda tidak berwenang menandatangani konfirmasi pada tahap ini.');
@@ -262,6 +564,8 @@ class DigitalSignatureService
             if (! $signer->hasDigitalSignature()) {
                 throw new RuntimeException('Anda wajib mengunggah gambar tanda tangan digital (354 x 236 px) di halaman Profil sebelum menandatangani dokumen.');
             }
+
+            $recipientsBeforeSave = $this->resolveNotificationRecipients($locked);
 
             $signer->loadMissing('leveling');
             $before = $locked->toArray();
@@ -274,22 +578,32 @@ class DigitalSignatureService
             $locked->signature_confirmed_at = now();
             $locked->save();
 
-            // Jika pengajuan TU untuk Kadiv menimbulkan 2 kotak milik pejabat yang sama (pemohon + kadiv), konfirmasi keduanya sekaligus.
+            $confirmedTahaps = [$locked->tahap];
+            $confirmedApprovalIds = [(int) $locked->id];
+
+            // Jika pengajuan perwakilan untuk Kadiv menimbulkan 2 kotak milik pejabat yang sama (pemohon + kadiv), konfirmasi keduanya sekaligus.
             if ($locked->approvable_type === Permohonan::class && in_array($locked->tahap, ['pemohon', 'kadiv'], true)) {
-                Approval::where('approvable_type', Permohonan::class)
+                $pairedQuery = Approval::where('approvable_type', Permohonan::class)
                     ->where('approvable_id', $locked->approvable_id)
                     ->where('siklus', $locked->siklus)
                     ->where('id', '!=', $locked->id)
                     ->whereIn('tahap', ['pemohon', 'kadiv'])
                     ->where('signature_status', 'pending_confirmation')
-                    ->where('expected_signer_id', $signer->id)
-                    ->update([
+                    ->where('expected_signer_id', $signer->id);
+
+                $pairedRows = $pairedQuery->get();
+                if ($pairedRows->isNotEmpty()) {
+                    $confirmedTahaps = array_values(array_unique(array_merge($confirmedTahaps, $pairedRows->pluck('tahap')->all())));
+                    $confirmedApprovalIds = array_values(array_unique(array_merge($confirmedApprovalIds, $pairedRows->pluck('id')->map(fn ($id): int => (int) $id)->all())));
+
+                    $pairedQuery->update([
                         'approver_id' => $signer->id,
                         'signer_name' => $signer->name,
                         'signer_jabatan' => $locked->signer_jabatan,
                         'signature_status' => 'signed',
                         'signature_confirmed_at' => now(),
                     ]);
+                }
             }
 
             $auditPrefix = $locked->approvable_type === Ump::class ? 'ump' : 'permohonan';
@@ -300,7 +614,8 @@ class DigitalSignatureService
                 $locked->fresh()->toArray()
             );
 
-            $this->markSignatureNotificationsRead($locked, $signer);
+            $usersToClear = $recipientsBeforeSave->push($signer)->unique('id')->values();
+            $this->markSignatureNotificationsRead($locked, $usersToClear, $confirmedTahaps, $confirmedApprovalIds);
 
             return $locked->fresh(['approver', 'expectedSigner', 'recordedBy']);
         });
@@ -308,32 +623,85 @@ class DigitalSignatureService
 
     /**
      * Tandai notifikasi konfirmasi TTD terkait sebagai terbaca setelah pejabat menandatangani.
+     *
+     * @param  Collection<int, User>|User  $users
+     * @param  array<int, string>  $confirmedTahaps
+     * @param  array<int, int>  $confirmedApprovalIds
      */
-    protected function markSignatureNotificationsRead(Approval $approval, User $signer): void
-    {
+    protected function markSignatureNotificationsRead(
+        Approval $approval,
+        Collection|User $users,
+        array $confirmedTahaps = [],
+        array $confirmedApprovalIds = [],
+    ): void {
+        $userList = $users instanceof User ? collect([$users]) : $users;
+        $userIds = $userList->pluck('id')->map(fn ($id): int => (int) $id)->filter()->unique()->values()->all();
+        if ($userIds === []) {
+            return;
+        }
+
         $entityId = (int) $approval->approvable_id;
         $jenis = $approval->approvable_type === Ump::class ? 'ump' : 'permohonan';
+        $tahapList = $confirmedTahaps !== [] ? $confirmedTahaps : [$approval->tahap];
+        $approvalIdList = $confirmedApprovalIds !== [] ? $confirmedApprovalIds : [(int) $approval->id];
 
-        $signer->unreadNotifications()
+        $matchingIds = DB::table('notifications')
+            ->where('notifiable_type', User::class)
+            ->whereIn('notifiable_id', $userIds)
+            ->whereNull('read_at')
             ->whereIn('type', ['konfirmasi_tanda_tangan', 'reminder_tanda_tangan'])
             ->get()
-            ->filter(function ($notif) use ($entityId, $jenis, $approval): bool {
-                $data = is_array($notif->data) ? $notif->data : json_decode((string) $notif->data, true);
+            ->filter(function (object $notif) use ($entityId, $jenis, $tahapList, $approvalIdList): bool {
+                $data = json_decode((string) $notif->data, true);
                 if (! is_array($data)) {
                     return false;
                 }
 
-                if ((int) ($data['approval_id'] ?? 0) === (int) $approval->id) {
+                if (in_array((int) ($data['approval_id'] ?? 0), $approvalIdList, true)) {
                     return true;
                 }
 
                 return (int) ($data['entity_id'] ?? 0) === $entityId
                     && ($data['jenis'] ?? '') === $jenis
-                    && ($data['tahap'] ?? '') === $approval->tahap;
+                    && in_array((string) ($data['tahap'] ?? ''), $tahapList, true);
             })
-            ->each(function ($notif): void {
-                $notif->markAsRead();
-            });
+            ->pluck('id')
+            ->all();
+
+        if ($matchingIds !== []) {
+            DB::table('notifications')
+                ->whereIn('id', $matchingIds)
+                ->update(['read_at' => now(), 'updated_at' => now()]);
+        }
+    }
+
+    /**
+     * Tandai seluruh notifikasi konfirmasi TTD pada dokumen tertentu sebagai terbaca (mis. saat superseded).
+     */
+    protected function markSignatureNotificationsReadForDocument(Model $approvable): void
+    {
+        $entityId = (int) $approvable->getKey();
+        $jenis = $approvable instanceof Ump ? 'ump' : 'permohonan';
+
+        $matchingIds = DB::table('notifications')
+            ->whereNull('read_at')
+            ->whereIn('type', ['konfirmasi_tanda_tangan', 'reminder_tanda_tangan'])
+            ->get()
+            ->filter(function (object $notif) use ($entityId, $jenis): bool {
+                $data = json_decode((string) $notif->data, true);
+
+                return is_array($data)
+                    && (int) ($data['entity_id'] ?? 0) === $entityId
+                    && ($data['jenis'] ?? '') === $jenis;
+            })
+            ->pluck('id')
+            ->all();
+
+        if ($matchingIds !== []) {
+            DB::table('notifications')
+                ->whereIn('id', $matchingIds)
+                ->update(['read_at' => now(), 'updated_at' => now()]);
+        }
     }
 
     /**
@@ -341,11 +709,15 @@ class DigitalSignatureService
      */
     public function supersedePendingForDocument(Model $approvable, int $siklus): void
     {
-        Approval::where('approvable_type', get_class($approvable))
+        $updated = Approval::where('approvable_type', get_class($approvable))
             ->where('approvable_id', $approvable->getKey())
             ->where('siklus', $siklus)
             ->where('signature_status', 'pending_confirmation')
             ->update(['signature_status' => 'superseded']);
+
+        if ($updated > 0) {
+            $this->markSignatureNotificationsReadForDocument($approvable);
+        }
     }
 
     /**
@@ -366,7 +738,8 @@ class DigitalSignatureService
                     Ump::class => ['pencairan.permohonan.unit', 'pj'],
                 ]);
             },
-            'recordedBy',
+            'recordedBy.leveling',
+            'approver.leveling',
             'expectedSigner',
         ])
             ->where('signature_status', 'pending_confirmation')
@@ -391,7 +764,8 @@ class DigitalSignatureService
                 ]);
             },
             'expectedSigner',
-            'recordedBy',
+            'recordedBy.leveling',
+            'approver.leveling',
         ])
             ->where('signature_status', 'pending_confirmation')
             ->whereNotNull('expected_signer_id')
@@ -401,13 +775,63 @@ class DigitalSignatureService
     }
 
     /**
+     * Kumpulkan seluruh pejabat aktif yang berwenang mengonfirmasi & menerima notifikasi TTD tahap ini.
+     *
+     * @return Collection<int, User>
+     */
+    public function resolveNotificationRecipients(Approval $approval): Collection
+    {
+        $approval->loadMissing(['expectedSigner.leveling', 'approvable']);
+
+        $candidates = collect();
+        if ($approval->expectedSigner !== null) {
+            $candidates->push($approval->expectedSigner);
+        }
+
+        if ($approval->approvable_type === Permohonan::class && $approval->tahap === 'keuangan') {
+            $candidates = $candidates->merge(
+                User::with('leveling')
+                    ->where('is_active', true)
+                    ->where('role', 'keuangan')
+                    ->whereHas('leveling', fn ($q) => $q->where('urutan', '>=', 3))
+                    ->orderBy('id')
+                    ->get()
+            );
+        } elseif ($approval->approvable_type === Ump::class && $approval->tahap === 'ttd_manager_keuangan') {
+            $candidates = $candidates->merge(
+                User::with('leveling')
+                    ->where('is_active', true)
+                    ->where('role', 'keuangan')
+                    ->whereHas('leveling', fn ($q) => $q->where('urutan', 2))
+                    ->orderBy('id')
+                    ->get()
+            );
+        } elseif ($approval->approvable_type === Ump::class && $approval->tahap === 'ttd_kepala_keuangan') {
+            $candidates = $candidates->merge(
+                User::with('leveling')
+                    ->where('is_active', true)
+                    ->where('role', 'keuangan')
+                    ->whereHas('leveling', fn ($q) => $q->where('urutan', '>=', 3))
+                    ->orderBy('id')
+                    ->get()
+            );
+        }
+
+        return $candidates
+            ->filter(fn (?User $u): bool => $u !== null && $u->is_active)
+            ->unique('id')
+            ->filter(fn (User $u): bool => $this->canUserConfirmSignature($u, $approval))
+            ->values();
+    }
+
+    /**
      * Kirim notifikasi langsung atau pengingat harian kepada pejabat untuk konfirmasi TTD digital.
      */
     public function notifyExpectedSigner(Approval $approval, bool $isReminder = false): void
     {
-        $approval->loadMissing(['expectedSigner', 'recordedBy', 'approvable']);
-        $recipient = $approval->expectedSigner;
-        if (! $recipient || ! $recipient->is_active) {
+        $approval->loadMissing(['expectedSigner', 'recordedBy.leveling', 'approver.leveling', 'approvable']);
+        $recipients = $this->resolveNotificationRecipients($approval);
+        if ($recipients->isEmpty()) {
             return;
         }
 
@@ -417,7 +841,9 @@ class DigitalSignatureService
         }
 
         $tahapLabel = $this->labelTahap($approval);
-        $proxyName = $approval->recordedBy?->name ?? $approval->signer_name ?? 'Petugas TU';
+        $proxyActor = $this->resolveProxyActor($approval);
+        $proxyRole = $this->resolveProxyRoleLabel($proxyActor);
+        $proxyName = $proxyActor?->name ?? $approval->signer_name ?? $proxyRole;
 
         if ($approvable instanceof Permohonan) {
             $docNo = $approvable->no_pengajuan ?: 'DRAFT';
@@ -442,27 +868,29 @@ class DigitalSignatureService
             : "Perlu Tanda Tangan Digital: {$docNo}";
 
         $pesan = $approval->tahap === 'pemohon'
-            ? "Permohonan {$docNo} ({$docTitle}) diajukan oleh {$proxyName} (TU) atas nama Anda. Mohon buka dokumen untuk konfirmasi & membubuhkan TTD digital untuk cetak PDF."
-            : "Dokumen {$docNo} ({$docTitle}) telah disetujui via TU ({$proxyName}) pada tahap {$tahapLabel}. Mohon konfirmasi & bubuhkan tanda tangan digital Anda untuk kelengkapan PDF.";
+            ? "Permohonan {$docNo} ({$docTitle}) diajukan oleh {$proxyName} ({$proxyRole}) atas nama Anda. Buka dokumen untuk menyetujui dan membubuhkan tanda tangan digital, atau ajukan perbaikan jika belum sesuai."
+            : "Dokumen {$docNo} ({$docTitle}) disetujui sementara oleh {$proxyName} ({$proxyRole}) pada tahap {$tahapLabel}. Buka dokumen untuk menyetujui dan membubuhkan tanda tangan digital, atau ajukan perbaikan atau penolakan jika belum sesuai.";
 
-        $dedupKey = $isReminder
-            ? "remind_ttd_{$approval->id}_".now()->toDateString()
-            : "ttd_confirm_{$jenis}_{$entityId}_{$approval->siklus}_{$approval->tahap}_{$recipient->id}";
+        foreach ($recipients as $recipient) {
+            $dedupKey = $isReminder
+                ? "remind_ttd_{$approval->id}_{$recipient->id}_".now()->toDateString()
+                : "ttd_confirm_{$jenis}_{$entityId}_{$approval->siklus}_{$approval->tahap}_{$recipient->id}";
 
-        NotificationService::kirim(
-            $recipient,
-            $type,
-            [
-                'judul' => $judul,
-                'pesan' => $pesan,
-                'url' => $url,
-                'jenis' => $jenis,
-                'entity_id' => $entityId,
-                'approval_id' => $approval->id,
-                'tahap' => $approval->tahap,
-            ],
-            $dedupKey
-        );
+            NotificationService::kirim(
+                $recipient,
+                $type,
+                [
+                    'judul' => $judul,
+                    'pesan' => $pesan,
+                    'url' => $url,
+                    'jenis' => $jenis,
+                    'entity_id' => $entityId,
+                    'approval_id' => $approval->id,
+                    'tahap' => $approval->tahap,
+                ],
+                $dedupKey
+            );
+        }
     }
 
     /**

@@ -526,7 +526,7 @@ class WebPushNotificationTest extends TestCase
                 'jumlah' => 2000000,
             ],
         ]);
-        $umpWorkflow->submitByPj($ump, $this->supervisorUser);
+        $umpWorkflow->submitByPj($ump, $this->managerUser);
         $umpWorkflow->approve($ump, $this->kadivUser); // status -> ttd_manager_keuangan, verifikasi_keuangan_at = null
 
         // 5. Pending TTD digital untuk Manager Unit pada permohonan yang disetujui via TU proxy
@@ -613,7 +613,7 @@ class WebPushNotificationTest extends TestCase
                 'jumlah' => 2000000,
             ],
         ]);
-        $umpWorkflow->submitByPj($ump, $this->supervisorUser);
+        $umpWorkflow->submitByPj($ump, $this->managerUser);
         $umpWorkflow->approve($ump, $this->kadivUser);
 
         $this->createPermohonanApprovedViaTuProxy();
