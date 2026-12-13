@@ -1,59 +1,77 @@
-<div class="space-y-6 sm:space-y-8">
-    {{-- Header --}}
-    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div>
-            <h1 class="text-xl sm:text-2xl font-bold tracking-tight text-[#0F2F57]">
-                Pencairan PPD (Perintah Pencairan Dana)
-            </h1>
-            <p class="text-xs sm:text-sm text-slate-500 mt-0.5">
-                Daftar pencairan kas dan transfer bank yang diterbitkan beserta status laporan penggunaan dana
-            </p>
+<div class="space-y-5">
+    {{-- Header + Inline Tabular Summary Strip --}}
+    <header class="space-y-4 border-b border-md-outline-variant pb-4">
+        <div class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+            <div class="min-w-0">
+                <h1 class="text-2xl font-bold tracking-tight text-md-primary">
+                    Pencairan PPD (Perintah Pencairan Dana)
+                </h1>
+            </div>
+            <div class="flex items-center gap-2 flex-wrap shrink-0">
+                @if (! $canManage)
+                    <span class="inline-flex items-center rounded-lg bg-md-surface-container-low px-3 py-1.5 text-xs font-medium text-md-on-surface-variant">
+                        Mode Baca Saja
+                    </span>
+                @endif
+                <button
+                    type="button"
+                    wire:click="exportExcel"
+                    wire:loading.attr="disabled"
+                    class="hallmark-control inline-flex min-h-[44px] items-center gap-1.5 rounded-full bg-md-tertiary px-5 text-xs font-semibold text-md-on-tertiary hover:bg-md-tertiary-hover transition-colors cursor-pointer whitespace-nowrap"
+                >
+                    <svg aria-hidden="true" class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                    </svg>
+                    <span>Export Excel PPD</span>
+                </button>
+            </div>
         </div>
-        <div class="flex items-center gap-2 flex-wrap">
-            @if (! $canManage)
-                <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-slate-100 border border-slate-200 text-slate-600 text-[11px] font-semibold">
-                    Mode Baca Saja (Void &amp; Unggah Dokumen khusus TU / Keuangan)
-                </span>
-            @endif
-            <button
-                type="button"
-                wire:click="exportExcel"
-                class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-emerald-600 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-2xs transition-colors"
-            >
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-                </svg>
-                Export Excel PPD
-            </button>
-        </div>
-    </div>
+
+        {{-- Unified Ledger Readout (replaces 4 separate stat cards) --}}
+        <dl class="grid grid-cols-2 lg:grid-cols-4 gap-4 text-xs">
+            <div>
+                <dt class="text-md-on-surface-variant">Total Berkas PPD</dt>
+                <dd class="mt-0.5 font-mono text-base font-bold text-md-on-surface tabular-nums">{{ number_format($totalPpd, 0, ',', '.') }}</dd>
+            </div>
+            <div>
+                <dt class="text-md-on-surface-variant">Total Dana Dicairkan</dt>
+                <dd class="mt-0.5 font-mono text-base font-bold text-md-tertiary tabular-nums">Rp {{ number_format($totalNominal, 0, ',', '.') }}</dd>
+            </div>
+            <div>
+                <dt class="text-md-on-surface-variant">Laporan Berjalan</dt>
+                <dd class="mt-0.5 font-mono text-base font-bold text-md-on-warning-container tabular-nums">{{ number_format($umpBerjalan, 0, ',', '.') }}</dd>
+            </div>
+            <div>
+                <dt class="text-md-on-surface-variant">Laporan Tuntas Selesai</dt>
+                <dd class="mt-0.5 font-mono text-base font-bold text-md-primary tabular-nums">{{ number_format($umpSelesai, 0, ',', '.') }}</dd>
+            </div>
+        </dl>
+    </header>
 
     {{-- Flash Message --}}
     @if (session()->has('success'))
-        <div class="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold flex items-center gap-2">
-            <svg class="w-4 h-4 text-emerald-600 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
-            </svg>
-            <span>{{ session('success') }}</span>
-        </div>
+        <p role="status" class="rounded-xl bg-md-tertiary-container px-4 py-3 text-sm font-medium text-md-on-tertiary-container">
+            {{ session('success') }}
+        </p>
     @endif
 
+    {{-- Focused PPD Banner (when ?ppd=ID) --}}
     @if ($ppd)
-        <div class="space-y-3 rounded-2xl border border-slate-300 bg-white p-4 sm:p-5">
+        <section class="space-y-3 rounded-2xl border border-md-primary/40 bg-md-surface-container-lowest p-4 sm:p-5">
             <div class="flex flex-wrap items-start justify-between gap-2">
                 <div>
-                    <h2 class="break-all text-base font-bold text-[#0F2F57]">{{ $ppd->no_ppd }}</h2>
-                    <p class="text-sm text-slate-700">{{ $ppd->permohonan->nama_kegiatan }}</p>
-                    <p class="mt-1 text-sm tabular-nums text-slate-700">
+                    <h2 class="break-all font-mono text-base font-bold text-md-primary">{{ $ppd->no_ppd }}</h2>
+                    <p class="text-sm font-medium text-md-on-surface">{{ $ppd->permohonan->nama_kegiatan }}</p>
+                    <p class="mt-1 font-mono text-sm tabular-nums text-md-on-surface-variant">
                         Rp {{ number_format($ppd->jumlah, 0, ',', '.') }} · {{ $ppd->tgl_cair?->format('d/m/Y') }}
                     </p>
                 </div>
-                <a href="{{ route('pencairan.index') }}" wire:navigate class="inline-flex min-h-11 items-center text-sm font-semibold text-[#0F2F57] underline">
+                <a href="{{ route('pencairan.index') }}" wire:navigate class="hallmark-control inline-flex min-h-[44px] items-center text-xs font-semibold text-md-primary hover:underline underline-offset-4">
                     Tutup detail PPD
                 </a>
             </div>
-            <div class="flex flex-wrap gap-2">
-                <a href="{{ route('pencairan.cetak-pdf', $ppd->id) }}" class="inline-flex min-h-11 max-w-full items-center rounded-full border border-slate-500 px-4 text-sm font-semibold text-[#0F2F57]">
+            <div class="flex flex-wrap items-center gap-2">
+                <a href="{{ route('pencairan.cetak-pdf', $ppd->id) }}" class="hallmark-control inline-flex min-h-[44px] items-center rounded-lg border border-md-outline px-4 text-xs font-semibold text-md-primary hover:bg-md-surface-container-low whitespace-nowrap">
                     Buka PDF PPD
                 </a>
                 @if ($ppd->buktiTransfer)
@@ -61,13 +79,13 @@
                         href="{{ route('lampiran.show', $ppd->buktiTransfer->id) }}"
                         target="_blank"
                         rel="noopener noreferrer"
-                        class="inline-flex min-h-11 max-w-full items-center gap-1.5 rounded-full bg-[#DCE5F6] px-4 text-sm font-semibold text-[#001B3E] hover:bg-[#CBD8F1] transition-colors"
+                        class="hallmark-control inline-flex min-h-[44px] items-center gap-1.5 rounded-lg bg-md-primary-container px-4 text-xs font-semibold text-md-on-primary-container hover:bg-md-surface-container-high transition-colors whitespace-nowrap"
                     >
                         <span>Lihat Bukti TF</span>
-                        <span class="rounded-full bg-white/80 px-2 py-0.5 text-[11px] font-bold text-[#0F2F57]">v{{ $ppd->buktiTransfer->version }}</span>
+                        <span class="rounded-sm bg-md-surface-container-lowest px-1.5 py-0.5 text-[11px] font-bold text-md-primary tabular-nums">v{{ $ppd->buktiTransfer->version }}</span>
                     </a>
                 @elseif ($ppd->status === 'dicairkan')
-                    <span class="inline-flex min-h-11 items-center rounded-full border border-slate-300 bg-slate-50 px-4 text-xs font-medium text-slate-500">
+                    <span class="inline-flex min-h-[44px] items-center rounded-lg bg-md-surface-container-low px-3.5 text-xs font-medium text-md-on-surface-variant">
                         Belum Ada Bukti TF
                     </span>
                 @endif
@@ -75,89 +93,51 @@
                     <button
                         type="button"
                         wire:click="bukaModalBuktiTransfer({{ $ppd->id }})"
-                        class="inline-flex min-h-11 items-center rounded-full {{ $ppd->buktiTransfer ? 'border border-[#727782] text-[#0F2F57] hover:bg-slate-50' : 'bg-[#0F2F57] text-white hover:bg-[#1E60D5]' }} px-4 text-sm font-semibold transition-colors cursor-pointer"
+                        class="hallmark-control inline-flex min-h-[44px] items-center {{ $ppd->buktiTransfer ? 'rounded-lg border border-md-outline text-md-primary hover:bg-md-surface-container-low' : 'rounded-full bg-md-primary text-md-on-primary hover:bg-md-primary-hover' }} px-4 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
                     >
                         {{ $ppd->buktiTransfer ? 'Ganti TF' : 'Unggah Bukti TF' }}
                     </button>
                 @endif
                 @foreach ($ppd->lampiran->where('jenis', '!=', 'bukti_transfer') as $lampiran)
-                    <a href="{{ route('lampiran.show', $lampiran->id) }}" class="inline-flex min-h-11 max-w-full items-center break-all rounded-full border border-slate-500 px-4 text-sm text-[#0F2F57]">
+                    <a href="{{ route('lampiran.show', $lampiran->id) }}" class="hallmark-control inline-flex min-h-[44px] max-w-full items-center break-all rounded-lg border border-md-outline-variant px-4 text-xs text-md-primary hover:bg-md-surface-container-low">
                         {{ $lampiran->original_name }}
                     </a>
                 @endforeach
             </div>
-        </div>
+        </section>
     @endif
 
-    {{-- Metrics Grid --}}
-    <div class="grid grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-4">
-        <div class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-xs">
-            <span class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Total Berkas PPD</span>
-            <p class="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 mt-1 tabular-nums">
-                {{ number_format($totalPpd, 0, ',', '.') }}
-            </p>
-            <p class="text-[10px] text-slate-400 mt-2">Seluruh PPD terbit</p>
-        </div>
-
-        <div class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-xs">
-            <span class="text-[11px] font-bold uppercase tracking-wider text-emerald-700">Total Dana Dicairkan</span>
-            <p class="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 mt-1 tabular-nums">
-                Rp {{ number_format($totalNominal, 0, ',', '.') }}
-            </p>
-            <p class="text-[10px] text-slate-400 mt-2">Status aktif dicairkan</p>
-        </div>
-
-        <div class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-xs">
-            <span class="text-[11px] font-bold uppercase tracking-wider text-amber-700">Laporan Berjalan</span>
-            <p class="text-xl sm:text-2xl font-bold tracking-tight text-amber-800 mt-1 tabular-nums">
-                {{ number_format($umpBerjalan, 0, ',', '.') }}
-            </p>
-            <p class="text-[10px] text-slate-400 mt-2">Belum selesai dilaporkan</p>
-        </div>
-
-        <div class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-xs">
-            <span class="text-[11px] font-bold uppercase tracking-wider text-blue-700">Laporan Tuntas Selesai</span>
-            <p class="text-xl sm:text-2xl font-bold tracking-tight text-blue-900 mt-1 tabular-nums">
-                {{ number_format($umpSelesai, 0, ',', '.') }}
-            </p>
-            <p class="text-[10px] text-slate-400 mt-2">Realisasi resmi diakui</p>
-        </div>
-    </div>
-
-    {{-- Filter Bar --}}
-    <div class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-xs space-y-3">
-        <div class="flex items-center justify-between pb-2 border-b border-slate-100">
-            <span class="text-xs font-bold uppercase tracking-wider text-slate-600 flex items-center gap-1.5">
-                <svg class="w-4 h-4 text-[#0F2F57]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z" />
-                </svg>
-                Filter Pencairan
-            </span>
+    {{-- Unified Filter Bar --}}
+    <section aria-label="Filter Pencairan" class="rounded-2xl bg-md-surface-container-low p-4 space-y-3">
+        <div class="flex items-center justify-between">
+            <h2 class="text-xs font-semibold text-md-primary">Filter Pencairan</h2>
             <button
                 type="button"
                 wire:click="resetFilters"
-                class="text-xs font-medium text-blue-700 hover:text-blue-900 transition-colors"
+                class="hallmark-control text-xs font-semibold text-md-primary hover:text-md-primary-hover hover:underline underline-offset-4 cursor-pointer"
             >
                 Reset Filter
             </button>
         </div>
 
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-            <div class="lg:col-span-1">
-                <label class="block text-[11px] font-semibold text-slate-600 mb-1">Cari No PPD / Pengajuan / Kegiatan / PJ</label>
+            <div>
+                <label for="ppd-search" class="block text-xs font-medium text-md-on-surface-variant mb-1">Cari No PPD / Pengajuan / Kegiatan / PJ</label>
                 <input
-                    type="text"
+                    id="ppd-search"
+                    type="search"
                     wire:model.live.debounce.300ms="search"
-                    placeholder="Nomor PPD, No. Pengajuan, Kegiatan, atau Nama..."
-                    class="w-full text-xs rounded-xl border border-slate-200 bg-slate-50/50 py-2 px-3 text-slate-800 focus:bg-white focus:border-blue-500 focus:outline-hidden"
+                    placeholder="Nomor PPD, No. Pengajuan, Kegiatan, atau Nama…"
+                    class="hallmark-field w-full min-h-[44px] text-xs rounded-xl bg-md-surface-container-lowest px-3 text-md-on-surface"
                 />
             </div>
 
             <div>
-                <label class="block text-[11px] font-semibold text-slate-600 mb-1">Status Pencairan</label>
+                <label for="ppd-status" class="block text-xs font-medium text-md-on-surface-variant mb-1">Status Pencairan</label>
                 <select
+                    id="ppd-status"
                     wire:model.live="statusFilter"
-                    class="w-full text-xs rounded-xl border border-slate-200 bg-slate-50/50 py-2 px-2.5 text-slate-800 focus:bg-white focus:border-blue-500 focus:outline-hidden"
+                    class="hallmark-field w-full min-h-[44px] text-xs rounded-xl bg-md-surface-container-lowest px-3 text-md-on-surface"
                 >
                     <option value="">Semua Status PPD</option>
                     <option value="dicairkan">Dicairkan</option>
@@ -166,26 +146,29 @@
             </div>
 
             <div>
-                <label class="block text-[11px] font-semibold text-slate-600 mb-1">Status Laporan</label>
+                <label for="ppd-ump-status" class="block text-xs font-medium text-md-on-surface-variant mb-1">Status Laporan</label>
                 <select
+                    id="ppd-ump-status"
                     wire:model.live="umpStatusFilter"
-                    class="w-full text-xs rounded-xl border border-slate-200 bg-slate-50/50 py-2 px-2.5 text-slate-800 focus:bg-white focus:border-blue-500 focus:outline-hidden"
+                    class="hallmark-field w-full min-h-[44px] text-xs rounded-xl bg-md-surface-container-lowest px-3 text-md-on-surface"
                 >
                     <option value="">Semua Status Laporan</option>
                     <option value="draft">Draft</option>
-                    <option value="menunggu_kadiv">Menunggu Kepala Divisi</option>
-                    <option value="menunggu_keuangan">Menunggu Keuangan</option>
-                    <option value="disetujui_keuangan">Disetujui Keuangan</option>
+                    <option value="perlu_perbaikan">Perlu Perbaikan</option>
+                    <option value="ttd_pj">Menunggu Diperiksa</option>
+                    <option value="ttd_manager_keuangan">Verifikasi / TTD Mgr Keuangan</option>
+                    <option value="ttd_kepala_keuangan">Menunggu TTD Kepala Keuangan</option>
                     <option value="selesai">Selesai (LPJ Tuntas)</option>
                     <option value="dibatalkan">Void</option>
                 </select>
             </div>
 
             <div>
-                <label class="block text-[11px] font-semibold text-slate-600 mb-1">Sumber Dana</label>
+                <label for="ppd-sumber" class="block text-xs font-medium text-md-on-surface-variant mb-1">Sumber Dana</label>
                 <select
+                    id="ppd-sumber"
                     wire:model.live="sumberDanaFilter"
-                    class="w-full text-xs rounded-xl border border-slate-200 bg-slate-50/50 py-2 px-2.5 text-slate-800 focus:bg-white focus:border-blue-500 focus:outline-hidden"
+                    class="hallmark-field w-full min-h-[44px] text-xs rounded-xl bg-md-surface-container-lowest px-3 text-md-on-surface"
                 >
                     <option value="">Semua Sumber Dana</option>
                     @foreach ($sumberDanas as $sd)
@@ -195,22 +178,23 @@
             </div>
 
             <div>
-                <label class="block text-[11px] font-semibold text-slate-600 mb-1">Unit / Divisi</label>
+                <label class="block text-xs font-medium text-md-on-surface-variant mb-1">Unit / Divisi</label>
                 <x-searchable-select
                     wire:model.live="unitFilter"
                     :options="$units"
                     placeholder="Semua Unit"
                     null-label="Semua Unit"
-                    search-placeholder="Cari unit atau divisi..."
+                    search-placeholder="Cari unit atau divisi…"
                 />
             </div>
 
             <div class="grid grid-cols-2 gap-2">
                 <div>
-                    <label class="block text-[11px] font-semibold text-slate-600 mb-1">Bulan Cair</label>
+                    <label for="ppd-bulan" class="block text-xs font-medium text-md-on-surface-variant mb-1">Bulan Cair</label>
                     <select
+                        id="ppd-bulan"
                         wire:model.live="bulanFilter"
-                        class="w-full text-xs rounded-xl border border-slate-200 bg-slate-50/50 py-2 px-2 text-slate-800 focus:bg-white focus:border-blue-500 focus:outline-hidden"
+                        class="hallmark-field w-full min-h-[44px] text-xs rounded-xl bg-md-surface-container-lowest px-2.5 text-md-on-surface"
                     >
                         <option value="">Semua Bulan</option>
                         @foreach (range(1, 12) as $m)
@@ -219,10 +203,11 @@
                     </select>
                 </div>
                 <div>
-                    <label class="block text-[11px] font-semibold text-slate-600 mb-1">Tahun Cair</label>
+                    <label for="ppd-tahun" class="block text-xs font-medium text-md-on-surface-variant mb-1">Tahun Cair</label>
                     <select
+                        id="ppd-tahun"
                         wire:model.live="tahunFilter"
-                        class="w-full text-xs rounded-xl border border-slate-200 bg-slate-50/50 py-2 px-2 text-slate-800 focus:bg-white focus:border-blue-500 focus:outline-hidden"
+                        class="hallmark-field w-full min-h-[44px] text-xs rounded-xl bg-md-surface-container-lowest px-2.5 text-md-on-surface"
                     >
                         <option value="">Semua Tahun</option>
                         @foreach ($daftarTahun as $th)
@@ -232,278 +217,185 @@
                 </div>
             </div>
         </div>
-    </div>
+    </section>
 
-    {{-- Mobile Cards (< 1024px) --}}
-    <div class="lg:hidden space-y-3">
-        @forelse ($pencairans as $item)
-            @php
-                $ump = $item->ump;
-                $isBatal = $item->status === 'dibatalkan';
-                $buktiTf = $item->buktiTransfer;
-            @endphp
-            <article class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs space-y-3 {{ $isBatal ? 'opacity-65 bg-slate-50/70' : '' }}" wire:key="pencairan-card-{{ $item->id }}">
-                <div class="flex items-start justify-between gap-2">
-                    <div class="min-w-0">
-                        <a href="{{ route('pencairan.index', ['ppd' => $item->id]) }}" wire:navigate
-                            class="inline-flex min-h-[44px] items-center font-mono text-sm font-bold text-[#0F2F57] underline underline-offset-4 break-all">
-                            {{ $item->no_ppd }}
-                        </a>
-                        <p class="text-[11px] text-slate-500 tabular-nums">
-                            Tgl Cair: {{ \Carbon\Carbon::parse($item->tgl_cair)->format('d/m/Y') }}
-                        </p>
+    {{-- Main Ledger Surface --}}
+    <div class="overflow-hidden rounded-2xl border border-md-outline-variant bg-md-surface-container-lowest">
+        <div wire:loading.block wire:target="search,statusFilter,umpStatusFilter,sumberDanaFilter,unitFilter,bulanFilter,tahunFilter,resetFilters" role="status" class="w-full border-b border-md-outline-variant bg-md-surface-container-low px-5 py-2.5 text-xs font-medium text-md-on-surface-variant">
+            Memperbarui daftar pencairan…
+        </div>
+
+        {{-- Mobile Compact Ledger List (< 1024px) --}}
+        <ul class="divide-y divide-md-outline-variant/75 lg:hidden">
+            @forelse ($pencairans as $item)
+                @php
+                    $ump = $item->ump;
+                    $isBatal = $item->status === 'dibatalkan';
+                    $buktiTf = $item->buktiTransfer;
+                @endphp
+                <li wire:key="pencairan-card-{{ $item->id }}" class="p-4 space-y-2.5 {{ $isBatal ? 'opacity-65 bg-md-surface-container-low/60' : '' }}">
+                    <div class="flex items-start justify-between gap-3">
+                        <div class="min-w-0">
+                            <a href="{{ route('pencairan.index', ['ppd' => $item->id]) }}" wire:navigate class="hallmark-control font-mono text-xs font-bold text-md-primary underline underline-offset-4 break-all">
+                                {{ $item->no_ppd }}
+                            </a>
+                            <p class="mt-0.5 text-sm font-semibold text-md-on-surface leading-snug break-words">{{ $item->permohonan?->nama_kegiatan ?? '-' }}</p>
+                            <a href="{{ route('permohonan.detail', $item->permohonan_id) }}" wire:navigate class="font-mono text-[11px] text-md-primary hover:underline">
+                                {{ $item->permohonan?->no_pengajuan ?? '-' }}
+                            </a>
+                        </div>
+                        <div class="shrink-0 text-right font-mono tabular-nums">
+                            <div class="text-sm font-bold text-md-on-surface">Rp {{ number_format($item->jumlah, 0, ',', '.') }}</div>
+                            <div class="text-[11px] text-md-on-surface-variant">{{ \Carbon\Carbon::parse($item->tgl_cair)->format('d/m/Y') }}</div>
+                        </div>
                     </div>
-                    <div class="flex flex-col items-end gap-1 shrink-0">
-                        @if ($isBatal)
-                            <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-rose-50 text-rose-700 border border-rose-200">
-                                Void
-                            </span>
-                        @else
-                            <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-[#006C4C] border border-emerald-200">
-                                Dicairkan
-                            </span>
-                        @endif
+
+                    <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-md-on-surface-variant">
+                        <span>{{ $item->permohonan?->unit?->nama ?? '-' }}</span>
+                        <span>PJ: {{ $ump?->pj?->name ?? ($item->permohonan?->user?->name ?? '-') }}</span>
+                        <span class="inline-flex items-center gap-1.5 font-medium {{ $isBatal ? 'text-md-error' : 'text-md-tertiary' }}">
+                            <span aria-hidden="true" class="h-1.5 w-1.5 rounded-full {{ $isBatal ? 'bg-md-error' : 'bg-md-tertiary' }}"></span>
+                            {{ $isBatal ? 'Void' : 'Dicairkan' }}
+                        </span>
                         @if ($ump)
-                            <a href="{{ route('ump.detail', $ump->id) }}" wire:navigate
-                                class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-semibold {{ $ump->status === 'selesai' ? 'bg-[#DCE5F6] text-[#001B3E]' : 'bg-amber-50 text-amber-800 border border-amber-200' }}">
-                                Laporan: {{ $ump->status === 'dibatalkan' ? 'Void' : ucfirst(str_replace('_', ' ', $ump->status)) }}
+                            <a href="{{ route('ump.detail', $ump->id) }}" wire:navigate class="rounded-sm bg-md-primary-container px-1.5 py-0.5 text-[11px] font-medium text-md-on-primary-container">
+                                Laporan: {{ \App\Models\Ump::statusBadge($ump->status, $ump)['label'] }}
                             </a>
                         @endif
                     </div>
-                </div>
 
-                <div class="space-y-1 text-xs border-t border-slate-100 pt-3">
-                    <a href="{{ route('permohonan.detail', $item->permohonan_id) }}" wire:navigate
-                        class="font-semibold text-[#1E60D5] hover:underline block">
-                        {{ $item->permohonan?->no_pengajuan ?? '-' }}
-                    </a>
-                    <p class="font-medium text-slate-800">{{ $item->permohonan?->nama_kegiatan ?? '-' }}</p>
-                    <p class="text-[11px] text-slate-500">
-                        {{ $item->permohonan?->unit?->nama ?? '-' }} &bull; PJ: {{ $ump?->pj?->name ?? ($item->permohonan?->user?->name ?? '-') }}
-                    </p>
-                    <p class="text-sm font-bold text-[#0F2F57] tabular-nums pt-1">
-                        Rp {{ number_format($item->jumlah, 0, ',', '.') }}
-                    </p>
-                </div>
+                    <div class="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs">
+                        <div>
+                            @if ($buktiTf)
+                                <span class="text-[11px] font-medium text-md-tertiary">TF v{{ $buktiTf->version }}</span>
+                            @elseif (! $isBatal)
+                                <span class="text-[11px] text-md-on-surface-variant">Belum Ada Bukti TF</span>
+                            @endif
+                        </div>
 
-                <div class="border-t border-slate-100 pt-3 space-y-2">
-                    <div class="flex items-center justify-between gap-2 text-xs">
-                        <span class="text-[11px] font-semibold text-slate-500">Bukti Transfer</span>
-                        @if ($buktiTf)
-                            <span class="text-[11px] font-medium text-[#006C4C] truncate max-w-[200px]">
-                                v{{ $buktiTf->version }} &bull; {{ $buktiTf->original_name }}
-                            </span>
-                        @elseif (! $isBatal)
-                            <span class="inline-flex items-center rounded-lg bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-500">
-                                Belum Ada Bukti TF
-                            </span>
-                        @else
-                            <span class="text-[11px] text-slate-400">-</span>
-                        @endif
-                    </div>
-
-                    <div class="flex flex-wrap items-center gap-2">
-                        <a
-                            href="{{ route('pencairan.cetak-pdf', $item->id) }}"
-                            target="_blank"
-                            class="inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-slate-300 bg-white px-4 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
-                        >
-                            <svg class="w-4 h-4 text-rose-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-                            </svg>
-                            <span>PDF</span>
-                        </a>
-
-                        @if ($buktiTf)
-                            <a
-                                href="{{ route('lampiran.show', $buktiTf->id) }}"
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                class="inline-flex min-h-[44px] items-center gap-1.5 rounded-full bg-[#DCE5F6] px-4 text-xs font-semibold text-[#001B3E] hover:bg-[#CBD8F1] transition-colors"
-                            >
-                                <span>Lihat Bukti TF</span>
+                        <div class="flex flex-wrap items-center gap-1.5">
+                            <a href="{{ route('pencairan.cetak-pdf', $item->id) }}" target="_blank" class="hallmark-control inline-flex min-h-[44px] items-center rounded-lg border border-md-outline-variant px-3 text-xs font-semibold text-md-on-surface whitespace-nowrap">
+                                PDF
                             </a>
-                        @endif
-
-                        @if ($canManageBuktiTransfer && ! $isBatal)
-                            <button
-                                type="button"
-                                wire:click="bukaModalBuktiTransfer({{ $item->id }})"
-                                class="inline-flex min-h-[44px] items-center gap-1.5 rounded-full {{ $buktiTf ? 'border border-[#727782] bg-white text-[#0F2F57] hover:bg-slate-50' : 'bg-[#0F2F57] text-white hover:bg-[#1E60D5]' }} px-4 text-xs font-semibold transition-colors cursor-pointer"
-                            >
-                                <span>{{ $buktiTf ? 'Ganti TF' : 'Unggah Bukti TF' }}</span>
-                            </button>
-                        @endif
-
-                        @if ($canManage && ! $isBatal && ($ump?->status !== 'selesai'))
-                            <button
-                                type="button"
-                                wire:click="bukaModalBatal({{ $item->id }})"
-                                class="inline-flex min-h-[44px] items-center rounded-full border border-rose-200 bg-rose-50/70 px-4 text-xs font-semibold text-rose-700 hover:bg-rose-100 transition-colors cursor-pointer"
-                            >
-                                Void
-                            </button>
-                        @endif
+                            @if ($buktiTf)
+                                <a href="{{ route('lampiran.show', $buktiTf->id) }}" target="_blank" rel="noopener noreferrer" class="hallmark-control inline-flex min-h-[44px] items-center rounded-lg bg-md-primary-container px-3 text-xs font-semibold text-md-on-primary-container whitespace-nowrap">
+                                    Lihat Bukti TF
+                                </a>
+                            @endif
+                            @if ($canManageBuktiTransfer && ! $isBatal)
+                                <button type="button" wire:click="bukaModalBuktiTransfer({{ $item->id }})" class="hallmark-control inline-flex min-h-[44px] items-center {{ $buktiTf ? 'rounded-lg border border-md-outline text-md-primary' : 'rounded-full bg-md-primary text-md-on-primary' }} px-3.5 text-xs font-semibold cursor-pointer whitespace-nowrap">
+                                    {{ $buktiTf ? 'Ganti TF' : 'Unggah Bukti TF' }}
+                                </button>
+                            @endif
+                            @if ($canManage && ! $isBatal && ($ump?->status !== 'selesai'))
+                                <button type="button" wire:click="bukaModalBatal({{ $item->id }})" class="hallmark-control inline-flex min-h-[44px] items-center rounded-lg border border-md-error px-3 text-xs font-semibold text-md-error cursor-pointer whitespace-nowrap">
+                                    Void
+                                </button>
+                            @endif
+                        </div>
                     </div>
-                </div>
-            </article>
-        @empty
-            <div class="bg-white rounded-2xl border border-slate-200 p-8 text-center text-xs text-slate-400">
-                Tidak ada data pencairan PPD yang sesuai kriteria.
-            </div>
-        @endforelse
-    </div>
+                </li>
+            @empty
+                <li class="p-8 text-center text-xs text-md-on-surface-variant">
+                    Tidak ada data pencairan PPD yang sesuai kriteria.
+                </li>
+            @endforelse
+        </ul>
 
-    {{-- Desktop Table List (>= 1024px) --}}
-    <div class="hidden lg:block bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
-        <div class="overflow-x-auto">
-            <table class="w-full text-left text-xs text-slate-700 divide-y divide-slate-200">
-                <thead class="bg-slate-50/80 text-[11px] font-bold text-slate-600 uppercase tracking-wider">
+        {{-- Desktop Financial Ledger Table (>= 1024px) --}}
+        <div class="hidden lg:block overflow-x-auto">
+            <table class="w-full table-fixed border-collapse text-left text-xs text-md-on-surface">
+                <thead class="border-b border-md-outline-variant bg-md-surface-container-low/70 font-medium text-md-on-surface-variant">
                     <tr>
-                        <th class="py-3 px-3.5">No PPD</th>
-                        <th class="py-3 px-3.5">Tgl Cair</th>
-                        <th class="py-3 px-3.5">Permohonan & Kegiatan</th>
-                        <th class="py-3 px-3.5">Unit / PJ</th>
-                        <th class="py-3 px-3.5 text-right">Nominal PPD</th>
-                        <th class="py-3 px-3.5 text-center">Status PPD</th>
-                        <th class="py-3 px-3.5 text-center">Status Laporan</th>
-                        <th class="py-3 px-3.5 text-center">Bukti TF</th>
-                        <th class="py-3 px-3.5 text-center">Aksi</th>
+                        <th scope="col" class="py-3 pl-5 pr-3 w-[15%]">No. PPD &amp; Tgl</th>
+                        <th scope="col" class="py-3 px-3 w-[23%]">Permohonan &amp; Kegiatan</th>
+                        <th scope="col" class="py-3 px-3 w-[14%]">Unit &amp; PJ</th>
+                        <th scope="col" class="py-3 pl-3 pr-6 text-right w-[13%]">Nominal PPD</th>
+                        <th scope="col" class="py-3 pl-4 pr-3 w-[14%]">Status PPD &amp; Laporan</th>
+                        <th scope="col" class="py-3 px-3 w-[12%]">Bukti TF</th>
+                        <th scope="col" class="py-3 pl-3 pr-5 text-right w-[9%]">Aksi</th>
                     </tr>
                 </thead>
-                <tbody class="divide-y divide-slate-100 bg-white">
+                <tbody class="divide-y divide-md-outline-variant/70">
                     @forelse ($pencairans as $item)
                         @php
                             $ump = $item->ump;
                             $isBatal = $item->status === 'dibatalkan';
                             $buktiTf = $item->buktiTransfer;
                         @endphp
-                        <tr class="hover:bg-slate-50/80 transition-colors {{ $isBatal ? 'opacity-60 bg-slate-50/50' : '' }}" wire:key="pencairan-row-{{ $item->id }}">
-                            <td class="py-3 px-3.5 font-mono font-bold text-slate-900 whitespace-nowrap">
-                                <span class="flex items-center gap-1.5">
-                                    <svg class="w-4 h-4 text-blue-600 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-                                    </svg>
-                                    <a href="{{ route('pencairan.index', ['ppd' => $item->id]) }}" wire:navigate
-                                        class="inline-flex min-h-11 items-center text-[#0F2F57] underline underline-offset-4">
-                                        {{ $item->no_ppd }}
-                                    </a>
-                                </span>
+                        <tr wire:key="pencairan-row-{{ $item->id }}" class="align-top transition-colors hover:bg-md-surface-container-low/55 {{ $isBatal ? 'opacity-65 bg-md-surface-container-low/40' : '' }}">
+                            <td class="py-3.5 pl-5 pr-3">
+                                <a href="{{ route('pencairan.index', ['ppd' => $item->id]) }}" wire:navigate class="hallmark-control font-mono text-xs font-bold text-md-primary hover:underline underline-offset-4 break-all">
+                                    {{ $item->no_ppd }}
+                                </a>
+                                <div class="mt-0.5 text-[11px] text-md-on-surface-variant tabular-nums">
+                                    {{ \Carbon\Carbon::parse($item->tgl_cair)->format('d M Y') }}
+                                </div>
                             </td>
-                            <td class="py-3 px-3.5 whitespace-nowrap">
-                                {{ \Carbon\Carbon::parse($item->tgl_cair)->format('d/m/Y') }}
-                            </td>
-                            <td class="py-3 px-3.5 min-w-[200px]">
-                                <a
-                                    href="{{ route('permohonan.detail', $item->permohonan_id) }}"
-                                    wire:navigate
-                                    class="font-semibold text-blue-700 hover:underline block"
-                                >
+                            <td class="py-3.5 px-3">
+                                <a href="{{ route('permohonan.detail', $item->permohonan_id) }}" wire:navigate class="hallmark-control font-mono text-[11px] font-semibold text-md-primary hover:underline">
                                     {{ $item->permohonan?->no_pengajuan ?? '-' }}
                                 </a>
-                                <p class="text-slate-600 line-clamp-1 mt-0.5">
+                                <p class="mt-0.5 text-sm font-medium text-md-on-surface leading-snug break-words">
                                     {{ $item->permohonan?->nama_kegiatan ?? '-' }}
                                 </p>
                                 @if ($item->permohonan?->sumberDana)
-                                    <span class="inline-block mt-0.5 px-1.5 py-0.2 rounded text-[10px] font-medium bg-slate-100 text-slate-600 border border-slate-200">
+                                    <span class="mt-1 inline-block rounded-sm bg-md-surface-container px-1.5 py-0.5 text-[10px] font-medium text-md-on-surface-variant">
                                         {{ $item->permohonan->sumberDana->nama }}
                                     </span>
                                 @endif
                             </td>
-                            <td class="py-3 px-3.5 min-w-[140px]">
-                                <p class="font-medium text-slate-900">{{ $item->permohonan?->unit?->nama ?? '-' }}</p>
-                                <p class="text-[11px] text-slate-500 mt-0.5">PJ: {{ $ump?->pj?->name ?? ($item->permohonan?->user?->name ?? '-') }}</p>
+                            <td class="py-3.5 px-3">
+                                <div class="font-medium text-md-on-surface truncate">{{ $item->permohonan?->unit?->nama ?? '-' }}</div>
+                                <div class="mt-0.5 text-md-on-surface-variant truncate">PJ: {{ $ump?->pj?->name ?? ($item->permohonan?->user?->name ?? '-') }}</div>
                             </td>
-                            <td class="py-3 px-3.5 text-right font-bold tabular-nums text-slate-900 whitespace-nowrap">
+                            <td class="py-3.5 pl-3 pr-6 text-right font-mono text-sm font-bold tabular-nums text-md-on-surface whitespace-nowrap">
                                 Rp {{ number_format($item->jumlah, 0, ',', '.') }}
                             </td>
-                            <td class="py-3 px-3.5 text-center whitespace-nowrap">
-                                @if ($isBatal)
-                                    <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-200">
-                                        Void
-                                    </span>
-                                @else
-                                    <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                                        Dicairkan
-                                    </span>
-                                @endif
-                            </td>
-                            <td class="py-3 px-3.5 text-center whitespace-nowrap">
+                            <td class="py-3.5 pl-4 pr-3 space-y-1.5">
+                                <div class="inline-flex items-center gap-1.5 font-medium {{ $isBatal ? 'text-md-error' : 'text-md-tertiary' }}">
+                                    <span aria-hidden="true" class="h-2 w-2 rounded-full {{ $isBatal ? 'bg-md-error' : 'bg-md-tertiary' }}"></span>
+                                    <span>{{ $isBatal ? 'Void' : 'Dicairkan' }}</span>
+                                </div>
                                 @if ($ump)
-                                    <a
-                                        href="{{ route('ump.detail', $ump->id) }}"
-                                        wire:navigate
-                                        class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold hover:underline {{ $ump->status === 'selesai' ? 'bg-blue-50 text-blue-700 border border-blue-200' : 'bg-amber-50 text-amber-700 border border-amber-200' }}"
-                                    >
-                                        {{ $ump->status === 'dibatalkan' ? 'Void' : ucfirst(str_replace('_', ' ', $ump->status)) }}
-                                    </a>
-                                @else
-                                    <span class="text-slate-400 text-[11px]">-</span>
+                                    <div>
+                                        <a href="{{ route('ump.detail', $ump->id) }}" wire:navigate class="hallmark-control inline-flex items-center rounded-sm px-1.5 py-0.5 text-[11px] font-medium hover:underline {{ $ump->status === 'selesai' ? 'bg-md-tertiary-container text-md-on-tertiary-container' : 'bg-md-warning-container text-md-on-warning-container' }}">
+                                            {{ \App\Models\Ump::statusBadge($ump->status, $ump)['label'] }}
+                                        </a>
+                                    </div>
                                 @endif
                             </td>
-                            <td class="py-3 px-3.5 text-center whitespace-nowrap">
-                                <div class="flex flex-col items-center justify-center gap-1">
+                            <td class="py-3.5 px-3">
+                                <div class="flex flex-col items-start gap-1">
                                     @if ($buktiTf)
-                                        <a
-                                            href="{{ route('lampiran.show', $buktiTf->id) }}"
-                                            target="_blank"
-                                            rel="noopener noreferrer"
-                                            title="{{ $buktiTf->original_name }}"
-                                            class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#DCE5F6] hover:bg-[#CBD8F1] text-[#001B3E] text-[11px] font-semibold transition-colors"
-                                        >
+                                        <a href="{{ route('lampiran.show', $buktiTf->id) }}" target="_blank" rel="noopener noreferrer" title="{{ $buktiTf->original_name }}" class="hallmark-control inline-flex items-center gap-1 rounded-lg bg-md-primary-container px-2.5 py-1 text-[11px] font-semibold text-md-on-primary-container hover:bg-md-surface-container-high whitespace-nowrap">
                                             <span>Lihat Bukti TF</span>
-                                            <span class="text-[10px] opacity-80">v{{ $buktiTf->version }}</span>
+                                            <span class="tabular-nums">v{{ $buktiTf->version }}</span>
                                         </a>
                                         @if ($canManageBuktiTransfer && ! $isBatal)
-                                            <button
-                                                type="button"
-                                                wire:click="bukaModalBuktiTransfer({{ $item->id }})"
-                                                class="text-[11px] font-semibold text-[#1E60D5] hover:text-[#0F2F57] hover:underline cursor-pointer"
-                                            >
+                                            <button type="button" wire:click="bukaModalBuktiTransfer({{ $item->id }})" class="hallmark-control text-[11px] font-semibold text-md-primary hover:underline cursor-pointer">
                                                 Ganti TF
                                             </button>
                                         @endif
                                     @elseif (! $isBatal)
-                                        <span class="inline-flex items-center px-2 py-0.5 rounded-md bg-slate-100 text-slate-500 text-[10px] font-medium">
-                                            Belum Ada Bukti TF
-                                        </span>
+                                        <span class="text-[11px] text-md-on-surface-variant">Belum Ada Bukti TF</span>
                                         @if ($canManageBuktiTransfer)
-                                            <button
-                                                type="button"
-                                                wire:click="bukaModalBuktiTransfer({{ $item->id }})"
-                                                class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#0F2F57] hover:bg-[#1E60D5] text-white text-[11px] font-semibold transition-colors cursor-pointer"
-                                            >
+                                            <button type="button" wire:click="bukaModalBuktiTransfer({{ $item->id }})" class="hallmark-control inline-flex items-center rounded-lg bg-md-primary px-2.5 py-1 text-[11px] font-semibold text-md-on-primary hover:bg-md-primary-hover cursor-pointer whitespace-nowrap">
                                                 Unggah Bukti TF
                                             </button>
                                         @endif
                                     @else
-                                        <span class="text-slate-400 text-[11px]">-</span>
+                                        <span class="text-md-on-surface-variant">-</span>
                                     @endif
                                 </div>
                             </td>
-                            <td class="py-3 px-3.5 text-center whitespace-nowrap">
-                                <div class="flex items-center justify-center gap-1.5">
-                                    {{-- Cetak PDF --}}
-                                    <a
-                                        href="{{ route('pencairan.cetak-pdf', $item->id) }}"
-                                        target="_blank"
-                                        class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-medium shadow-2xs transition-colors"
-                                        title="Cetak PDF PPD"
-                                    >
-                                        <svg class="w-3.5 h-3.5 text-rose-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-                                        </svg>
+                            <td class="py-3.5 pl-3 pr-5 text-right whitespace-nowrap">
+                                <div class="inline-flex items-center justify-end gap-1.5">
+                                    <a href="{{ route('pencairan.cetak-pdf', $item->id) }}" target="_blank" class="hallmark-control inline-flex min-h-[36px] items-center rounded-lg border border-md-outline-variant px-2.5 text-xs font-semibold text-md-on-surface hover:bg-md-surface-container-low" title="Cetak PDF PPD">
                                         PDF
                                     </a>
-
-                                    {{-- Void PPD (Keuangan / Admin) --}}
                                     @if ($canManage && ! $isBatal && ($ump?->status !== 'selesai'))
-                                        <button
-                                            type="button"
-                                            wire:click="bukaModalBatal({{ $item->id }})"
-                                            class="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-rose-200 bg-rose-50/50 hover:bg-rose-50 text-rose-700 text-xs font-medium transition-colors"
-                                            title="Void PPD"
-                                        >
+                                        <button type="button" wire:click="bukaModalBatal({{ $item->id }})" class="hallmark-control inline-flex min-h-[36px] items-center rounded-lg px-2 text-xs font-semibold text-md-error hover:bg-md-error-container/40 cursor-pointer" title="Void PPD">
                                             Void
                                         </button>
                                     @endif
@@ -512,7 +404,7 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="9" class="py-10 text-center text-slate-400">
+                            <td colspan="7" class="py-10 text-center text-md-on-surface-variant text-sm">
                                 Tidak ada data pencairan PPD yang sesuai kriteria.
                             </td>
                         </tr>
@@ -522,38 +414,33 @@
         </div>
 
         @if ($pencairans->hasPages())
-            <div class="p-4 border-t border-slate-200">
+            <div class="p-4 border-t border-md-outline-variant">
                 {{ $pencairans->links() }}
             </div>
         @endif
     </div>
 
-    @if ($pencairans->hasPages())
-        <div class="lg:hidden bg-white rounded-2xl border border-slate-200 p-4">
-            {{ $pencairans->links() }}
-        </div>
-    @endif
-
     {{-- Modal Unggah / Perbarui Bukti Transfer PPD --}}
     @if ($buktiTransferModalOpen)
-        <div class="fixed inset-0 z-50 overflow-y-auto bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+        <div class="fixed inset-0 z-50 overflow-y-auto bg-md-scrim flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="modal-bukti-tf-title">
             <div
                 @click.outside="$wire.tutupModalBuktiTransfer()"
-                class="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-slate-200 space-y-4"
+                class="bg-md-surface-container-lowest rounded-2xl max-w-md w-full p-6 shadow-lg border border-md-outline-variant space-y-4"
             >
-                <div class="flex items-start justify-between gap-3">
+                <div class="flex items-start justify-between gap-3 border-b border-md-outline-variant/80 pb-3">
                     <div>
-                        <h2 class="text-base font-bold text-[#0F2F57]">
+                        <h2 id="modal-bukti-tf-title" class="text-base font-bold text-md-primary">
                             {{ $buktiTransferHasExisting ? 'Perbarui Bukti Transfer PPD' : 'Unggah Bukti Transfer PPD' }}
                         </h2>
-                        <p class="text-xs text-slate-500 font-mono mt-0.5">{{ $buktiTransferNoPpd }}</p>
+                        <p class="text-xs text-md-on-surface-variant font-mono mt-0.5">{{ $buktiTransferNoPpd }}</p>
                     </div>
                     <button
                         type="button"
                         wire:click="tutupModalBuktiTransfer"
-                        class="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors"
+                        aria-label="Tutup modal"
+                        class="hallmark-control min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-md-on-surface-variant hover:bg-md-surface-container cursor-pointer"
                     >
-                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <svg aria-hidden="true" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
                         </svg>
                     </button>
@@ -561,33 +448,33 @@
 
                 <form wire:submit="simpanBuktiTransfer" class="space-y-4">
                     <div>
-                        <label for="indexBuktiTransferFile" class="block text-xs font-semibold text-slate-700 mb-1">
-                            Berkas Bukti Transfer (PDF, JPG, PNG, WEBP) <span class="text-rose-500">*</span>
+                        <label for="indexBuktiTransferFile" class="block text-xs font-semibold text-md-on-surface mb-1">
+                            Berkas Bukti Transfer (PDF, JPG, PNG, WEBP) <span class="text-md-error">*</span>
                         </label>
                         <input
                             type="file"
                             id="indexBuktiTransferFile"
                             wire:model="buktiTransferFile"
                             accept=".pdf,.jpg,.jpeg,.png,.webp"
-                            class="w-full min-h-[44px] text-xs rounded-xl border border-slate-300 bg-white text-slate-800 file:mr-3 file:min-h-[44px] file:px-4 file:border-0 file:bg-[#DCE5F6] file:text-[#001B3E] file:font-semibold hover:file:bg-[#CBD8F1] cursor-pointer @error('buktiTransferFile') border-rose-500 @enderror"
+                            aria-invalid="{{ $errors->has('buktiTransferFile') ? 'true' : 'false' }}"
+                            class="hallmark-field w-full min-h-[44px] text-xs rounded-xl bg-md-surface-container-lowest text-md-on-surface file:mr-3 file:min-h-[44px] file:px-4 file:border-0 file:bg-md-primary-container file:text-md-on-primary-container file:font-semibold cursor-pointer"
                         />
-                        <p class="text-[11px] text-slate-400 mt-1">
+                        <p class="text-[11px] text-md-on-surface-variant mt-1">
                             Maksimal {{ $maxLampiranLabel }}. Unggahan baru otomatis menambah nomor versi.
                         </p>
-                        <div wire:loading wire:target="buktiTransferFile" class="mt-1.5 flex items-center gap-1.5 text-[11px] font-medium text-[#1E60D5]">
-                            <svg class="animate-spin w-3.5 h-3.5" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path></svg>
-                            <span>Mengunggah berkas...</span>
+                        <div wire:loading.flex wire:target="buktiTransferFile" class="mt-1.5 items-center gap-1.5 text-xs font-medium text-md-primary">
+                            <span>Mengunggah berkas…</span>
                         </div>
                         @error('buktiTransferFile')
-                            <p class="text-[11px] text-rose-600 font-semibold mt-1">{{ $message }}</p>
+                            <p role="alert" class="text-xs text-md-error font-medium mt-1">{{ $message }}</p>
                         @enderror
                     </div>
 
-                    <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+                    <div class="flex items-center justify-end gap-2 pt-3 border-t border-md-outline-variant/80">
                         <button
                             type="button"
                             wire:click="tutupModalBuktiTransfer"
-                            class="min-h-[44px] px-4 py-2 rounded-full border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
+                            class="hallmark-control min-h-[44px] px-4 rounded-lg border border-md-outline text-xs font-semibold text-md-on-surface hover:bg-md-surface-container-low cursor-pointer"
                         >
                             Batal
                         </button>
@@ -595,13 +482,10 @@
                             type="submit"
                             wire:loading.attr="disabled"
                             wire:target="simpanBuktiTransfer,buktiTransferFile"
-                            class="min-h-[44px] px-5 py-2 rounded-full text-xs font-semibold text-white bg-[#0F2F57] hover:bg-[#1E60D5] transition-colors shadow-xs cursor-pointer inline-flex items-center gap-1.5 disabled:opacity-50"
+                            class="hallmark-control min-h-[44px] px-5 rounded-full text-xs font-semibold text-md-on-primary bg-md-primary hover:bg-md-primary-hover transition-colors cursor-pointer whitespace-nowrap"
                         >
                             <span wire:loading.remove wire:target="simpanBuktiTransfer">Simpan Bukti TF</span>
-                            <span wire:loading wire:target="simpanBuktiTransfer" class="inline-flex items-center gap-1.5">
-                                <svg class="animate-spin w-4 h-4 text-white" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path></svg>
-                                <span>Menyimpan...</span>
-                            </span>
+                            <span wire:loading wire:target="simpanBuktiTransfer">Menyimpan…</span>
                         </button>
                     </div>
                 </form>
@@ -611,49 +495,45 @@
 
     {{-- Modal Void PPD --}}
     @if ($batalModalOpen)
-        <div class="fixed inset-0 z-50 overflow-y-auto bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
-            <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-200 space-y-4">
-                <div class="flex items-center gap-3 text-rose-600">
-                    <div class="w-10 h-10 rounded-full bg-rose-100 flex items-center justify-center shrink-0">
-                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
-                        </svg>
-                    </div>
-                    <div>
-                        <h2 class="text-sm font-bold text-slate-900">Void Pencairan PPD</h2>
-                        <p class="text-xs text-slate-500">Tindakan ini tidak dapat diurungkan</p>
-                    </div>
+        <div class="fixed inset-0 z-50 overflow-y-auto bg-md-scrim flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="modal-void-ppd-title">
+            <div class="bg-md-surface-container-lowest rounded-2xl max-w-md w-full p-6 shadow-lg border border-md-outline-variant space-y-4">
+                <div class="border-b border-md-outline-variant/80 pb-3">
+                    <h2 id="modal-void-ppd-title" class="text-base font-bold text-md-error">Void Pencairan PPD</h2>
+                    <p class="text-xs text-md-on-surface-variant mt-0.5">Tindakan ini tidak dapat diurungkan.</p>
                 </div>
 
-                <p class="text-xs text-slate-600 leading-relaxed">
+                <p class="text-xs text-md-on-surface leading-relaxed">
                     Nomor PPD tidak dapat dihapus, melainkan ditandai Void. Permohonan dana terkait akan dikembalikan ke status <strong>Disetujui Keuangan</strong>.
                 </p>
 
                 <div>
-                    <label class="block text-xs font-semibold text-slate-700 mb-1">Alasan Void <span class="text-rose-500">*</span></label>
+                    <label for="alasan-void-ppd" class="block text-xs font-semibold text-md-on-surface mb-1">Alasan Void <span class="text-md-error">*</span></label>
                     <textarea
+                        id="alasan-void-ppd"
                         wire:model="alasanBatal"
                         rows="3"
-                        placeholder="Tuliskan alasan void pencairan secara rinci..."
-                        class="w-full text-xs rounded-xl border border-slate-200 p-2.5 text-slate-800 focus:border-rose-500 focus:outline-hidden"
+                        aria-invalid="{{ $errors->has('alasanBatal') ? 'true' : 'false' }}"
+                        placeholder="Tuliskan alasan void pencairan secara rinci…"
+                        class="hallmark-field w-full text-sm rounded-xl bg-md-surface-container-lowest p-3 text-md-on-surface"
                     ></textarea>
                     @error('alasanBatal')
-                        <p class="text-[11px] text-rose-600 font-semibold mt-1">{{ $message }}</p>
+                        <p role="alert" class="text-xs text-md-error font-medium mt-1">{{ $message }}</p>
                     @enderror
                 </div>
 
-                <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+                <div class="flex items-center justify-end gap-2 pt-3 border-t border-md-outline-variant/80">
                     <button
                         type="button"
                         wire:click="tutupModalBatal"
-                        class="px-4 py-2 rounded-xl text-xs font-medium text-slate-600 hover:bg-slate-100 transition-colors"
+                        class="hallmark-control min-h-[44px] px-4 rounded-lg border border-md-outline text-xs font-semibold text-md-on-surface hover:bg-md-surface-container-low cursor-pointer"
                     >
                         Batal
                     </button>
                     <button
                         type="button"
                         wire:click="prosesBatal"
-                        class="px-4 py-2 rounded-xl text-xs font-semibold text-white bg-rose-600 hover:bg-rose-700 transition-colors shadow-xs"
+                        wire:loading.attr="disabled"
+                        class="hallmark-control min-h-[44px] px-5 rounded-full text-xs font-semibold text-md-on-error bg-md-error hover:bg-md-error-hover transition-colors cursor-pointer whitespace-nowrap"
                     >
                         Konfirmasi Void
                     </button>

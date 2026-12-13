@@ -1,440 +1,488 @@
-<div class="space-y-6">
+@php
+    $divisiCount = $units->count();
+    $unitCount = $allUnits->where('tipe', 'unit')->count();
+    $activeCount = $allUnits->where('is_active', true)->count();
+@endphp
+
+<div class="space-y-5">
     {{-- Header --}}
-    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div>
-            <h1 class="text-xl sm:text-2xl font-bold text-[#0F2F57] tracking-tight">
+    <header class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between border-b border-md-outline-variant pb-4">
+        <div class="min-w-0 space-y-1">
+            <h1 class="text-2xl font-bold tracking-tight text-md-primary">
                 Master Divisi & Unit
             </h1>
-            <p class="text-xs sm:text-sm text-slate-500 mt-1">
-                Struktur organisasi pengelola anggaran LAZ Al Azhar (Divisi membawahi Unit kerja) lengkap dengan urutan tampilan.
-            </p>
+            <dl class="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-md-on-surface-variant">
+                <div class="flex items-baseline gap-1.5">
+                    <dt>Divisi</dt>
+                    <dd class="font-mono font-semibold text-md-primary tabular-nums">{{ $divisiCount }}</dd>
+                </div>
+                <span aria-hidden="true" class="hidden sm:inline-block h-3 w-px bg-md-outline-variant"></span>
+                <div class="flex items-baseline gap-1.5">
+                    <dt>Unit kerja</dt>
+                    <dd class="font-mono font-semibold text-md-on-surface tabular-nums">{{ $unitCount }}</dd>
+                </div>
+                <span aria-hidden="true" class="hidden sm:inline-block h-3 w-px bg-md-outline-variant"></span>
+                <div class="flex items-baseline gap-1.5">
+                    <dt>Aktif</dt>
+                    <dd class="font-mono font-semibold text-md-tertiary tabular-nums">{{ $activeCount }}</dd>
+                </div>
+            </dl>
         </div>
 
-        {{-- Primary Action Button --}}
-        <div>
+        <div class="shrink-0">
             <button
                 type="button"
                 wire:click="openCreateModal()"
-                class="min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-full bg-[#1E60D5] hover:bg-[#0F2F57] text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer w-full sm:w-auto"
+                class="hallmark-control min-h-[44px] inline-flex items-center justify-center gap-2 px-5 py-2 rounded-full bg-md-primary hover:bg-md-primary-hover text-md-on-primary text-xs font-semibold transition-colors cursor-pointer w-full sm:w-auto whitespace-nowrap"
             >
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <svg aria-hidden="true" class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
                 </svg>
                 <span>Tambah Divisi Induk</span>
             </button>
         </div>
-    </div>
+    </header>
 
     {{-- Flash Notifications --}}
     @if (session()->has('success'))
-        <div class="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs flex items-center gap-2">
-            <svg class="w-4 h-4 shrink-0 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <div role="status" class="rounded-xl bg-md-tertiary-container px-4 py-3 text-xs sm:text-sm font-medium text-md-on-tertiary-container flex items-center gap-2">
+            <svg aria-hidden="true" class="w-4 h-4 shrink-0 text-md-tertiary" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
             </svg>
             <span>{{ session('success') }}</span>
         </div>
     @endif
 
-    {{-- VIEW 1: TAMPILAN MOBILE (Cards, < 1024px) --}}
-    <div class="block lg:hidden space-y-3">
-        @foreach ($allUnits as $u)
-            @php
-                $activeUsers = $u->users->where('is_active', true);
-                $leader = $u->tipe === 'divisi'
-                    ? $activeUsers->first(fn ($usr) => ($usr->leveling?->urutan ?? 0) >= 3)
-                    : $activeUsers->first(fn ($usr) => ($usr->leveling?->urutan ?? 0) === 2);
-                $supervisorCount = $activeUsers->filter(fn ($usr) => ($usr->leveling?->urutan ?? 0) === 1 && ! $usr->isAdmin())->count();
-            @endphp
-            <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-2xs space-y-3 {{ $u->tipe === 'unit' ? 'ml-3 border-l-4 border-l-slate-300' : 'border-l-4 border-l-[#0F2F57]' }} {{ !$u->is_active ? 'opacity-60 bg-slate-50' : '' }}">
-                <div class="flex items-start justify-between gap-2">
-                    <div class="min-w-0">
-                        <div class="flex items-center gap-1.5 flex-wrap">
-                            <span class="inline-flex items-center px-1.5 py-0.5 rounded-md font-mono text-[10px] font-bold bg-slate-100 text-slate-600 tabular-nums">
-                                #{{ $u->urutan > 0 ? $u->urutan : '-' }}
-                            </span>
-                            <span class="inline-flex items-center px-2 py-0.5 rounded-md font-mono text-xs font-bold bg-[#DCE5F6] text-[#001B3E]">
-                                {{ $u->kode }}
-                            </span>
-                            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold {{ $u->tipe === 'divisi' ? 'bg-blue-50 text-blue-700 border border-blue-200' : 'bg-slate-100 text-slate-600 border border-slate-200' }}">
-                                {{ $u->tipe === 'divisi' ? 'Divisi (Induk)' : 'Unit (Anak)' }}
-                            </span>
-                            @if (!$u->is_active)
-                                <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-red-50 text-red-700 border border-red-200">
-                                    Nonaktif
+    {{-- Main Ledger Surface --}}
+    <div class="overflow-hidden rounded-2xl border border-md-outline-variant bg-md-surface-container-lowest">
+        <div wire:loading.block wire:target="moveUp,moveDown,toggleActive,save" role="status" class="w-full border-b border-md-outline-variant bg-md-surface-container-low px-5 py-2.5 text-xs font-medium text-md-on-surface-variant">
+            Memperbarui struktur divisi dan unit...
+        </div>
+
+        {{-- VIEW 1: TAMPILAN MOBILE (< 1024px) --}}
+        <ul class="divide-y divide-md-outline-variant/75 lg:hidden">
+            @foreach ($allUnits as $u)
+                @php
+                    $activeUsers = $u->users->where('is_active', true);
+                    $leader = $u->tipe === 'divisi'
+                        ? $activeUsers->first(fn ($usr) => ($usr->leveling?->urutan ?? 0) >= 3)
+                        : $activeUsers->first(fn ($usr) => ($usr->leveling?->urutan ?? 0) === 2);
+                    $supervisorCount = $activeUsers->filter(fn ($usr) => ($usr->leveling?->urutan ?? 0) === 1 && ! $usr->isAdmin())->count();
+                @endphp
+                <li
+                    wire:key="unit-mobile-{{ $u->id }}"
+                    class="p-4 space-y-3 {{ $u->tipe === 'divisi' ? 'bg-md-primary-container/20' : 'pl-6 bg-md-surface-container-lowest' }} {{ ! $u->is_active ? 'opacity-60' : '' }}"
+                >
+                    <div class="flex items-start justify-between gap-2">
+                        <div class="min-w-0 space-y-1">
+                            <div class="flex items-center gap-1.5 flex-wrap">
+                                <span class="font-mono text-[11px] font-semibold text-md-on-surface-variant tabular-nums">
+                                    #{{ $u->urutan > 0 ? $u->urutan : '-' }}
                                 </span>
+                                <span class="inline-flex items-center px-2 py-0.5 rounded-md font-mono text-xs font-bold {{ $u->tipe === 'divisi' ? 'bg-md-primary text-md-on-primary' : 'bg-md-secondary-container text-md-on-secondary-container' }}">
+                                    {{ $u->kode }}
+                                </span>
+                                <span class="text-[11px] font-medium text-md-on-surface-variant">
+                                    {{ $u->tipe === 'divisi' ? 'Divisi (Induk)' : 'Unit (Anak)' }}
+                                </span>
+                                <span class="inline-flex items-center gap-1 text-[11px] font-medium {{ $u->is_active ? 'text-md-tertiary' : 'text-md-error' }}">
+                                    <span aria-hidden="true" class="h-1.5 w-1.5 rounded-full {{ $u->is_active ? 'bg-md-tertiary' : 'bg-md-error' }}"></span>
+                                    {{ $u->is_active ? 'Aktif' : 'Nonaktif' }}
+                                </span>
+                            </div>
+
+                            <h2 class="text-sm font-bold text-md-on-surface leading-snug break-words">
+                                {{ $u->nama }}
+                            </h2>
+
+                            @if ($u->parent)
+                                <p class="text-xs text-md-on-surface-variant">
+                                    Divisi Induk: {{ $u->parent->nama }} ({{ $u->parent->kode }})
+                                </p>
                             @endif
                         </div>
-                        <h2 class="text-sm font-bold text-slate-900 mt-1">
-                            {{ $u->nama }}
-                        </h2>
-                        @if ($u->parent)
-                            <p class="text-xs text-slate-400 mt-0.5">
-                                Divisi Induk: {{ $u->parent->nama }} ({{ $u->parent->kode }})
-                            </p>
-                        @endif
-                    </div>
 
-                    <div class="flex items-center gap-1 shrink-0">
-                        <button
-                            type="button"
-                            wire:click="moveUp({{ $u->id }})"
-                            class="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-xl text-slate-600 bg-slate-100 hover:bg-slate-200 transition-colors cursor-pointer"
-                            title="Naikkan urutan"
-                        >
-                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 15l7-7 7 7" />
-                            </svg>
-                        </button>
-                        <button
-                            type="button"
-                            wire:click="moveDown({{ $u->id }})"
-                            class="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-xl text-slate-600 bg-slate-100 hover:bg-slate-200 transition-colors cursor-pointer"
-                            title="Turunkan urutan"
-                        >
-                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
-                            </svg>
-                        </button>
-                    </div>
-                </div>
-
-                <div class="grid grid-cols-2 gap-2 pt-2 border-t border-slate-100 text-xs">
-                    <div class="p-2 rounded-xl bg-slate-50">
-                        <span class="text-[10px] text-slate-400 block">
-                            {{ $u->tipe === 'divisi' ? 'Kepala Divisi' : 'Manajer Unit' }}
-                        </span>
-                        <span class="font-semibold text-slate-800 mt-0.5 block truncate">
-                            {{ $leader?->name ?? 'Belum ditetapkan' }}
-                        </span>
-                    </div>
-                    <div class="p-2 rounded-xl bg-slate-50">
-                        <span class="text-[10px] text-slate-400 block">Personel</span>
-                        <span class="font-semibold text-slate-800 mt-0.5 block tabular-nums">
-                            {{ $u->users->count() }} User
-                            @if ($supervisorCount > 0)
-                                <span class="text-[10px] font-normal text-slate-500">({{ $supervisorCount }} Spv)</span>
-                            @endif
-                        </span>
-                    </div>
-                    <div class="col-span-2 p-2 rounded-xl bg-slate-50">
-                        <span class="text-[10px] text-slate-400 block">Sumber Dana Default</span>
-                        <span class="font-semibold text-slate-800 mt-0.5 block">
-                            {{ $u->sumberDanaDefault?->nama ?? 'Fleksibel (Sesuai Pengajuan)' }}
-                        </span>
-                    </div>
-                </div>
-
-                <div class="pt-2 border-t border-slate-100 flex items-center justify-between gap-2 flex-wrap">
-                    @if (auth()->user()?->role === 'admin')
-                        <a
-                            href="{{ route('master.users', ['unitFilter' => $u->id]) }}"
-                            wire:navigate
-                            class="min-h-[44px] inline-flex items-center px-3 py-2 rounded-xl text-xs font-semibold text-[#0F2F57] bg-[#DCE5F6]/70 hover:bg-[#DCE5F6] transition-colors"
-                        >
-                            Lihat Tim →
-                        </a>
-                    @else
-                        <span></span>
-                    @endif
-
-                    <div class="flex items-center gap-1.5">
-                        @if ($u->tipe === 'divisi')
+                        <div class="flex items-center gap-1 shrink-0">
                             <button
                                 type="button"
-                                wire:click="openCreateModal({{ $u->id }})"
-                                class="min-h-[44px] px-3 py-2 rounded-xl text-xs font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 transition-colors cursor-pointer"
+                                wire:click="moveUp({{ $u->id }})"
+                                class="hallmark-control min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-lg border border-md-outline-variant bg-md-surface-container-lowest text-md-on-surface-variant hover:bg-md-surface-container-low hover:text-md-primary transition-colors cursor-pointer"
+                                title="Naikkan urutan"
+                                aria-label="Naikkan urutan {{ $u->nama }}"
                             >
-                                + Unit
+                                <svg aria-hidden="true" class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 15l7-7 7 7" />
+                                </svg>
                             </button>
+                            <button
+                                type="button"
+                                wire:click="moveDown({{ $u->id }})"
+                                class="hallmark-control min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-lg border border-md-outline-variant bg-md-surface-container-lowest text-md-on-surface-variant hover:bg-md-surface-container-low hover:text-md-primary transition-colors cursor-pointer"
+                                title="Turunkan urutan"
+                                aria-label="Turunkan urutan {{ $u->nama }}"
+                            >
+                                <svg aria-hidden="true" class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+                                </svg>
+                            </button>
+                        </div>
+                    </div>
+
+                    <dl class="grid grid-cols-2 gap-x-4 gap-y-2 border-t border-md-outline-variant/60 pt-2.5 text-xs">
+                        <div class="min-w-0">
+                            <dt class="text-[11px] text-md-on-surface-variant">
+                                {{ $u->tipe === 'divisi' ? 'Kepala Divisi' : 'Manajer Unit' }}
+                            </dt>
+                            <dd class="font-semibold text-md-on-surface mt-0.5 truncate">
+                                {{ $leader?->name ?? 'Belum ditetapkan' }}
+                            </dd>
+                        </div>
+                        <div class="min-w-0">
+                            <dt class="text-[11px] text-md-on-surface-variant">Personel</dt>
+                            <dd class="font-semibold text-md-on-surface mt-0.5 tabular-nums">
+                                {{ $u->users->count() }} User
+                                @if ($supervisorCount > 0)
+                                    <span class="text-[11px] font-normal text-md-on-surface-variant">({{ $supervisorCount }} Spv)</span>
+                                @endif
+                            </dd>
+                        </div>
+                        <div class="col-span-2 min-w-0">
+                            <dt class="text-[11px] text-md-on-surface-variant">Sumber Dana Default</dt>
+                            <dd class="font-medium text-md-on-surface mt-0.5">
+                                {{ $u->sumberDanaDefault?->nama ?? 'Fleksibel (Sesuai Pengajuan)' }}
+                            </dd>
+                        </div>
+                    </dl>
+
+                    <div class="flex items-center justify-between gap-2 flex-wrap border-t border-md-outline-variant/60 pt-2.5">
+                        @if (auth()->user()?->role === 'admin')
+                            <a
+                                href="{{ route('master.users', ['unitFilter' => $u->id]) }}"
+                                wire:navigate
+                                class="hallmark-control min-h-[44px] inline-flex items-center px-3 py-2 rounded-lg text-xs font-semibold text-md-on-primary-container bg-md-primary-container hover:bg-md-secondary-container transition-colors whitespace-nowrap"
+                            >
+                                Lihat Tim &rarr;
+                            </a>
+                        @else
+                            <span></span>
                         @endif
 
-                        <button
-                            type="button"
-                            wire:click="openEditModal({{ $u->id }})"
-                            class="min-h-[44px] px-3 py-2 rounded-xl text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 transition-colors cursor-pointer"
-                        >
-                            Edit
-                        </button>
+                        <div class="flex items-center gap-1.5 flex-wrap">
+                            @if ($u->tipe === 'divisi')
+                                <button
+                                    type="button"
+                                    wire:click="openCreateModal({{ $u->id }})"
+                                    class="hallmark-control min-h-[44px] px-3 py-2 rounded-lg text-xs font-semibold text-md-primary bg-md-primary-container/70 hover:bg-md-primary-container transition-colors cursor-pointer whitespace-nowrap"
+                                >
+                                    + Unit
+                                </button>
+                            @endif
 
-                        <button
-                            type="button"
-                            wire:click="toggleActive({{ $u->id }})"
-                            class="min-h-[44px] px-3 py-2 rounded-xl text-xs font-semibold {{ $u->is_active ? 'text-amber-700 hover:bg-amber-50' : 'text-emerald-700 hover:bg-emerald-50' }} transition-colors cursor-pointer"
-                        >
-                            {{ $u->is_active ? 'Nonaktif' : 'Aktif' }}
-                        </button>
+                            <button
+                                type="button"
+                                wire:click="openEditModal({{ $u->id }})"
+                                class="hallmark-control min-h-[44px] px-3 py-2 rounded-lg text-xs font-semibold text-md-on-surface border border-md-outline-variant bg-md-surface-container-lowest hover:bg-md-surface-container-low transition-colors cursor-pointer"
+                            >
+                                Edit
+                            </button>
+
+                            <button
+                                type="button"
+                                wire:click="toggleActive({{ $u->id }})"
+                                class="hallmark-control min-h-[44px] px-3 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer {{ $u->is_active ? 'text-md-on-warning-container hover:bg-md-warning-container' : 'text-md-on-tertiary-container hover:bg-md-tertiary-container' }}"
+                            >
+                                {{ $u->is_active ? 'Nonaktif' : 'Aktif' }}
+                            </button>
+                        </div>
                     </div>
-                </div>
-            </div>
-        @endforeach
-    </div>
+                </li>
+            @endforeach
+        </ul>
 
-    {{-- VIEW 2: TAMPILAN DESKTOP (M3 Table, >= 1024px) --}}
-    <div class="hidden lg:block bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-2xs">
-        <table class="w-full text-left text-xs">
-            <thead class="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold uppercase tracking-wider">
-                <tr>
-                    <th class="py-3.5 px-3 text-center w-24">Urutan</th>
-                    <th class="py-3.5 px-4">Kode</th>
-                    <th class="py-3.5 px-4">Nama Divisi / Unit</th>
-                    <th class="py-3.5 px-4">Pimpinan & Struktur Tim</th>
-                    <th class="py-3.5 px-4">Sumber Dana Default</th>
-                    <th class="py-3.5 px-3 text-center">Status</th>
-                    <th class="py-3.5 px-4 text-right">Aksi</th>
-                </tr>
-            </thead>
-            <tbody class="divide-y divide-slate-100">
-                @foreach ($units as $divIndex => $divisi)
-                    @php
-                        $divKadiv = $divisi->users->where('is_active', true)->first(fn ($usr) => ($usr->leveling?->urutan ?? 0) >= 3);
-                        $divTotalUsers = $divisi->users->count() + $divisi->children->sum(fn ($c) => $c->users->count());
-                    @endphp
-                    {{-- Row Induk (Divisi) --}}
-                    <tr class="bg-[#DCE5F6]/30 hover:bg-[#DCE5F6]/50 transition-colors {{ !$divisi->is_active ? 'opacity-50' : '' }}">
-                        <td class="py-3.5 px-3 text-center whitespace-nowrap">
-                            <div class="inline-flex items-center gap-1">
-                                <span class="font-mono font-bold text-[#0F2F57] tabular-nums w-5 text-center">
-                                    {{ $divisi->urutan > 0 ? $divisi->urutan : '-' }}
-                                </span>
-                                <button
-                                    type="button"
-                                    wire:click="moveUp({{ $divisi->id }})"
-                                    @disabled($loop->first)
-                                    class="p-1 rounded-md text-slate-500 hover:text-[#0F2F57] hover:bg-white/80 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer transition-colors"
-                                    title="Naikkan urutan divisi"
-                                >
-                                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 15l7-7 7 7" />
-                                    </svg>
-                                </button>
-                                <button
-                                    type="button"
-                                    wire:click="moveDown({{ $divisi->id }})"
-                                    @disabled($loop->last)
-                                    class="p-1 rounded-md text-slate-500 hover:text-[#0F2F57] hover:bg-white/80 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer transition-colors"
-                                    title="Turunkan urutan divisi"
-                                >
-                                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
-                                    </svg>
-                                </button>
-                            </div>
-                        </td>
-                        <td class="py-3.5 px-4 font-mono font-bold text-slate-900 whitespace-nowrap">
-                            <span class="px-2 py-0.5 rounded-md bg-[#0F2F57] text-white">
-                                {{ $divisi->kode }}
-                            </span>
-                        </td>
-                        <td class="py-3.5 px-4">
-                            <div class="flex items-center gap-2">
-                                <span class="font-bold text-[#0F2F57]">{{ $divisi->nama }}</span>
-                                <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-blue-50 text-blue-700 border border-blue-200">
-                                    Divisi
-                                </span>
-                            </div>
-                        </td>
-                        <td class="py-3.5 px-4">
-                            <div class="flex items-center justify-between gap-2">
-                                <div>
-                                    <p class="font-semibold text-slate-900">
-                                        {{ $divKadiv?->name ?? 'Kepala Divisi belum diatur' }}
-                                    </p>
-                                    <p class="text-[11px] text-slate-500 tabular-nums">
-                                        {{ $divisi->children->count() }} Unit · {{ $divTotalUsers }} Personel total
-                                    </p>
-                                </div>
-                                @if (auth()->user()?->role === 'admin')
-                                    <a
-                                        href="{{ route('master.users', ['unitFilter' => $divisi->id]) }}"
-                                        wire:navigate
-                                        class="px-2.5 py-1 rounded-full text-[11px] font-semibold text-[#0F2F57] bg-white hover:bg-[#DCE5F6] border border-slate-200 transition-colors shrink-0"
-                                    >
-                                        Lihat Tim →
-                                    </a>
-                                @endif
-                            </div>
-                        </td>
-                        <td class="py-3.5 px-4 text-slate-600">
-                            {{ $divisi->sumberDanaDefault?->nama ?? 'Sesuai Pengajuan' }}
-                        </td>
-                        <td class="py-3.5 px-3 text-center whitespace-nowrap">
-                            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold {{ $divisi->is_active ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-red-50 text-red-700 border border-red-200' }}">
-                                {{ $divisi->is_active ? 'Aktif' : 'Nonaktif' }}
-                            </span>
-                        </td>
-                        <td class="py-3.5 px-4 text-right whitespace-nowrap">
-                            <div class="inline-flex items-center gap-1.5 justify-end">
-                                <button
-                                    type="button"
-                                    wire:click="openCreateModal({{ $divisi->id }})"
-                                    class="p-1.5 rounded-lg text-blue-700 hover:bg-white transition-colors cursor-pointer"
-                                    title="Tambah Unit Anak"
-                                >
-                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
-                                    </svg>
-                                </button>
-                                <button
-                                    type="button"
-                                    wire:click="openEditModal({{ $divisi->id }})"
-                                    class="p-1.5 rounded-lg text-slate-600 hover:bg-white transition-colors cursor-pointer"
-                                    title="Edit Divisi"
-                                >
-                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
-                                    </svg>
-                                </button>
-                                <button
-                                    type="button"
-                                    wire:click="toggleActive({{ $divisi->id }})"
-                                    class="p-1.5 rounded-lg {{ $divisi->is_active ? 'text-amber-600 hover:bg-amber-50' : 'text-emerald-600 hover:bg-emerald-50' }} transition-colors cursor-pointer"
-                                    title="{{ $divisi->is_active ? 'Nonaktifkan' : 'Aktifkan' }}"
-                                >
-                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636" />
-                                    </svg>
-                                </button>
-                            </div>
-                        </td>
+        {{-- VIEW 2: TAMPILAN DESKTOP (>= 1024px) --}}
+        <div class="hidden lg:block overflow-x-auto">
+            <table class="w-full table-fixed border-collapse text-left text-xs">
+                <thead class="border-b border-md-outline-variant bg-md-surface-container-low/70 text-xs font-medium text-md-on-surface-variant">
+                    <tr>
+                        <th scope="col" class="py-3 pl-4 pr-2 text-center w-[9%]">Urutan</th>
+                        <th scope="col" class="py-3 px-3 w-[15%]">Kode</th>
+                        <th scope="col" class="py-3 px-3 w-[21%]">Nama Divisi / Unit</th>
+                        <th scope="col" class="py-3 px-3 w-[24%]">Pimpinan & Struktur Tim</th>
+                        <th scope="col" class="py-3 px-3 w-[12%]">Sumber Dana Default</th>
+                        <th scope="col" class="py-3 px-3 w-[8%]">Status</th>
+                        <th scope="col" class="py-3 pl-3 pr-4 text-right w-[11%]">Aksi</th>
                     </tr>
-
-                    {{-- Rows Anak (Unit) --}}
-                    @foreach ($divisi->children as $unit)
+                </thead>
+                <tbody class="divide-y divide-md-outline-variant/70">
+                    @foreach ($units as $divIndex => $divisi)
                         @php
-                            $activeUnitUsers = $unit->users->where('is_active', true);
-                            $unitManager = $activeUnitUsers->first(fn ($usr) => ($usr->leveling?->urutan ?? 0) === 2);
-                            $unitSpvCount = $activeUnitUsers->filter(fn ($usr) => ($usr->leveling?->urutan ?? 0) === 1 && ! $usr->isAdmin())->count();
-                            $unitStaffCount = $activeUnitUsers->filter(fn ($usr) => ($usr->leveling?->urutan ?? 0) === 0)->count();
+                            $divKadiv = $divisi->users->where('is_active', true)->first(fn ($usr) => ($usr->leveling?->urutan ?? 0) >= 3);
+                            $divTotalUsers = $divisi->users->count() + $divisi->children->sum(fn ($c) => $c->users->count());
                         @endphp
-                        <tr class="hover:bg-slate-50 transition-colors {{ !$unit->is_active ? 'opacity-50' : '' }}">
-                            <td class="py-3.5 px-3 text-center whitespace-nowrap">
-                                <div class="inline-flex items-center gap-1">
-                                    <span class="font-mono text-slate-500 tabular-nums w-5 text-center">
-                                        {{ $unit->urutan > 0 ? $unit->urutan : '-' }}
+                        {{-- Row Induk (Divisi) --}}
+                        <tr wire:key="divisi-desktop-{{ $divisi->id }}" class="bg-md-primary-container/25 hover:bg-md-primary-container/40 transition-colors {{ ! $divisi->is_active ? 'opacity-55' : '' }}">
+                            <td class="py-3 pl-4 pr-2 text-center whitespace-nowrap">
+                                <div class="inline-flex items-center gap-0.5">
+                                    <span class="font-mono font-bold text-md-primary tabular-nums w-5 text-center">
+                                        {{ $divisi->urutan > 0 ? $divisi->urutan : '-' }}
                                     </span>
                                     <button
                                         type="button"
-                                        wire:click="moveUp({{ $unit->id }})"
+                                        wire:click="moveUp({{ $divisi->id }})"
                                         @disabled($loop->first)
-                                        class="p-1 rounded-md text-slate-400 hover:text-slate-700 hover:bg-slate-100 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer transition-colors"
-                                        title="Naikkan urutan unit"
+                                        class="hallmark-control p-1 rounded-md text-md-on-surface-variant hover:text-md-primary hover:bg-md-surface-container-lowest transition-colors cursor-pointer"
+                                        title="Naikkan urutan divisi"
+                                        aria-label="Naikkan urutan {{ $divisi->nama }}"
                                     >
-                                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <svg aria-hidden="true" class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 15l7-7 7 7" />
                                         </svg>
                                     </button>
                                     <button
                                         type="button"
-                                        wire:click="moveDown({{ $unit->id }})"
+                                        wire:click="moveDown({{ $divisi->id }})"
                                         @disabled($loop->last)
-                                        class="p-1 rounded-md text-slate-400 hover:text-slate-700 hover:bg-slate-100 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer transition-colors"
-                                        title="Turunkan urutan unit"
+                                        class="hallmark-control p-1 rounded-md text-md-on-surface-variant hover:text-md-primary hover:bg-md-surface-container-lowest transition-colors cursor-pointer"
+                                        title="Turunkan urutan divisi"
+                                        aria-label="Turunkan urutan {{ $divisi->nama }}"
                                     >
-                                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <svg aria-hidden="true" class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
                                         </svg>
                                     </button>
                                 </div>
                             </td>
-                            <td class="py-3.5 px-4 font-mono text-slate-700 pl-8 whitespace-nowrap">
-                                <span class="inline-flex items-center gap-1.5">
-                                    <span class="text-slate-300">└</span>
-                                    <span class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-800">
-                                        {{ $unit->kode }}
-                                    </span>
+                            <td class="py-3 px-3 font-mono font-bold whitespace-nowrap">
+                                <span class="inline-flex items-center px-2 py-0.5 rounded-md bg-md-primary text-md-on-primary text-[11px]">
+                                    {{ $divisi->kode }}
                                 </span>
                             </td>
-                            <td class="py-3.5 px-4">
-                                <div class="flex items-center gap-2">
-                                    <span class="font-medium text-slate-800">{{ $unit->nama }}</span>
-                                    <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-100 text-slate-600 border border-slate-200">
-                                        Unit
+                            <td class="py-3 px-3">
+                                <div class="flex items-center gap-2 min-w-0">
+                                    <span class="font-bold text-md-primary truncate">{{ $divisi->nama }}</span>
+                                    <span class="shrink-0 rounded-sm bg-md-primary-container px-1.5 py-0.5 text-[10px] font-semibold text-md-on-primary-container">
+                                        Divisi
                                     </span>
                                 </div>
                             </td>
-                            <td class="py-3.5 px-4">
+                            <td class="py-3 px-3">
                                 <div class="flex items-center justify-between gap-2">
-                                    <div>
-                                        <p class="font-medium text-slate-800">
-                                            {{ $unitManager?->name ?? 'Manajer belum diatur' }}
+                                    <div class="min-w-0">
+                                        <p class="font-semibold text-md-on-surface truncate">
+                                            {{ $divKadiv?->name ?? 'Kepala Divisi belum diatur' }}
                                         </p>
-                                        <p class="text-[11px] text-slate-500 tabular-nums">
-                                            {{ $unit->users->count() }} User
-                                            @if ($unitSpvCount > 0)
-                                                · {{ $unitSpvCount }} Supervisor
-                                            @endif
-                                            @if ($unitStaffCount > 0)
-                                                · {{ $unitStaffCount }} Staf
-                                            @endif
+                                        <p class="text-[11px] text-md-on-surface-variant tabular-nums">
+                                            {{ $divisi->children->count() }} Unit · {{ $divTotalUsers }} Personel total
                                         </p>
                                     </div>
                                     @if (auth()->user()?->role === 'admin')
                                         <a
-                                            href="{{ route('master.users', ['unitFilter' => $unit->id]) }}"
+                                            href="{{ route('master.users', ['unitFilter' => $divisi->id]) }}"
                                             wire:navigate
-                                            class="px-2.5 py-1 rounded-full text-[11px] font-semibold text-slate-600 hover:text-[#0F2F57] hover:bg-slate-100 transition-colors shrink-0"
+                                            class="hallmark-control px-2.5 py-1 rounded-lg text-[11px] font-semibold text-md-primary bg-md-surface-container-lowest hover:bg-md-primary-container border border-md-outline-variant transition-colors shrink-0 whitespace-nowrap"
                                         >
-                                            Lihat Tim →
+                                            Lihat Tim &rarr;
                                         </a>
                                     @endif
                                 </div>
                             </td>
-                            <td class="py-3.5 px-4 text-slate-600">
-                                {{ $unit->sumberDanaDefault?->nama ?? 'Sesuai Pengajuan' }}
+                            <td class="py-3 px-3 text-md-on-surface-variant">
+                                {{ $divisi->sumberDanaDefault?->nama ?? 'Sesuai Pengajuan' }}
                             </td>
-                            <td class="py-3.5 px-3 text-center whitespace-nowrap">
-                                <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold {{ $unit->is_active ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-red-50 text-red-700 border border-red-200' }}">
-                                    {{ $unit->is_active ? 'Aktif' : 'Nonaktif' }}
+                            <td class="py-3 px-3 whitespace-nowrap">
+                                <span class="inline-flex items-center gap-1.5 text-xs font-medium {{ $divisi->is_active ? 'text-md-tertiary' : 'text-md-error' }}">
+                                    <span aria-hidden="true" class="h-2 w-2 rounded-full {{ $divisi->is_active ? 'bg-md-tertiary' : 'bg-md-error' }}"></span>
+                                    {{ $divisi->is_active ? 'Aktif' : 'Nonaktif' }}
                                 </span>
                             </td>
-                            <td class="py-3.5 px-4 text-right whitespace-nowrap">
-                                <div class="inline-flex items-center gap-1.5 justify-end">
+                            <td class="py-3 pl-3 pr-4 text-right whitespace-nowrap">
+                                <div class="inline-flex items-center gap-1 justify-end">
                                     <button
                                         type="button"
-                                        wire:click="openEditModal({{ $unit->id }})"
-                                        class="p-1.5 rounded-lg text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer"
-                                        title="Edit Unit"
+                                        wire:click="openCreateModal({{ $divisi->id }})"
+                                        class="hallmark-control p-1.5 rounded-lg text-md-primary hover:bg-md-surface-container-lowest transition-colors cursor-pointer"
+                                        title="Tambah Unit Anak"
+                                        aria-label="Tambah Unit Anak di {{ $divisi->nama }}"
                                     >
-                                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <svg aria-hidden="true" class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
+                                        </svg>
+                                    </button>
+                                    <button
+                                        type="button"
+                                        wire:click="openEditModal({{ $divisi->id }})"
+                                        class="hallmark-control p-1.5 rounded-lg text-md-on-surface-variant hover:text-md-primary hover:bg-md-surface-container-lowest transition-colors cursor-pointer"
+                                        title="Edit Divisi"
+                                        aria-label="Edit {{ $divisi->nama }}"
+                                    >
+                                        <svg aria-hidden="true" class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
                                         </svg>
                                     </button>
                                     <button
                                         type="button"
-                                        wire:click="toggleActive({{ $unit->id }})"
-                                        class="p-1.5 rounded-lg {{ $unit->is_active ? 'text-amber-600 hover:bg-amber-50' : 'text-emerald-600 hover:bg-emerald-50' }} transition-colors cursor-pointer"
-                                        title="{{ $unit->is_active ? 'Nonaktifkan' : 'Aktifkan' }}"
+                                        wire:click="toggleActive({{ $divisi->id }})"
+                                        class="hallmark-control p-1.5 rounded-lg transition-colors cursor-pointer {{ $divisi->is_active ? 'text-md-warning hover:bg-md-warning-container' : 'text-md-tertiary hover:bg-md-tertiary-container' }}"
+                                        title="{{ $divisi->is_active ? 'Nonaktifkan' : 'Aktifkan' }}"
+                                        aria-label="{{ $divisi->is_active ? 'Nonaktifkan' : 'Aktifkan' }} {{ $divisi->nama }}"
                                     >
-                                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <svg aria-hidden="true" class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636" />
                                         </svg>
                                     </button>
                                 </div>
                             </td>
                         </tr>
+
+                        {{-- Rows Anak (Unit) --}}
+                        @foreach ($divisi->children as $unit)
+                            @php
+                                $activeUnitUsers = $unit->users->where('is_active', true);
+                                $unitManager = $activeUnitUsers->first(fn ($usr) => ($usr->leveling?->urutan ?? 0) === 2);
+                                $unitSpvCount = $activeUnitUsers->filter(fn ($usr) => ($usr->leveling?->urutan ?? 0) === 1 && ! $usr->isAdmin())->count();
+                                $unitStaffCount = $activeUnitUsers->filter(fn ($usr) => ($usr->leveling?->urutan ?? 0) === 0)->count();
+                            @endphp
+                            <tr wire:key="unit-desktop-{{ $unit->id }}" class="hover:bg-md-surface-container-low/55 transition-colors {{ ! $unit->is_active ? 'opacity-55' : '' }}">
+                                <td class="py-3 pl-4 pr-2 text-center whitespace-nowrap">
+                                    <div class="inline-flex items-center gap-0.5">
+                                        <span class="font-mono text-md-on-surface-variant tabular-nums w-5 text-center">
+                                            {{ $unit->urutan > 0 ? $unit->urutan : '-' }}
+                                        </span>
+                                        <button
+                                            type="button"
+                                            wire:click="moveUp({{ $unit->id }})"
+                                            @disabled($loop->first)
+                                            class="hallmark-control p-1 rounded-md text-md-on-surface-variant hover:text-md-primary hover:bg-md-surface-container transition-colors cursor-pointer"
+                                            title="Naikkan urutan unit"
+                                            aria-label="Naikkan urutan {{ $unit->nama }}"
+                                        >
+                                            <svg aria-hidden="true" class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 15l7-7 7 7" />
+                                            </svg>
+                                        </button>
+                                        <button
+                                            type="button"
+                                            wire:click="moveDown({{ $unit->id }})"
+                                            @disabled($loop->last)
+                                            class="hallmark-control p-1 rounded-md text-md-on-surface-variant hover:text-md-primary hover:bg-md-surface-container transition-colors cursor-pointer"
+                                            title="Turunkan urutan unit"
+                                            aria-label="Turunkan urutan {{ $unit->nama }}"
+                                        >
+                                            <svg aria-hidden="true" class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+                                            </svg>
+                                        </button>
+                                    </div>
+                                </td>
+                                <td class="py-3 pl-6 pr-3 font-mono whitespace-nowrap">
+                                    <span class="inline-flex items-center gap-1.5">
+                                        <span aria-hidden="true" class="text-md-outline-variant">└</span>
+                                        <span class="px-2 py-0.5 rounded-md bg-md-secondary-container text-md-on-secondary-container text-[11px] font-semibold">
+                                            {{ $unit->kode }}
+                                        </span>
+                                    </span>
+                                </td>
+                                <td class="py-3 px-3">
+                                    <div class="flex items-center gap-2 min-w-0">
+                                        <span class="font-medium text-md-on-surface truncate">{{ $unit->nama }}</span>
+                                        <span class="shrink-0 rounded-sm bg-md-surface-container px-1.5 py-0.5 text-[10px] font-medium text-md-on-surface-variant">
+                                            Unit
+                                        </span>
+                                    </div>
+                                </td>
+                                <td class="py-3 px-3">
+                                    <div class="flex items-center justify-between gap-2">
+                                        <div class="min-w-0">
+                                            <p class="font-medium text-md-on-surface truncate">
+                                                {{ $unitManager?->name ?? 'Manajer belum diatur' }}
+                                            </p>
+                                            <p class="text-[11px] text-md-on-surface-variant tabular-nums">
+                                                {{ $unit->users->count() }} User
+                                                @if ($unitSpvCount > 0)
+                                                    · {{ $unitSpvCount }} Supervisor
+                                                @endif
+                                                @if ($unitStaffCount > 0)
+                                                    · {{ $unitStaffCount }} Staf
+                                                @endif
+                                            </p>
+                                        </div>
+                                        @if (auth()->user()?->role === 'admin')
+                                            <a
+                                                href="{{ route('master.users', ['unitFilter' => $unit->id]) }}"
+                                                wire:navigate
+                                                class="hallmark-control px-2.5 py-1 rounded-lg text-[11px] font-semibold text-md-on-surface-variant hover:text-md-primary hover:bg-md-surface-container transition-colors shrink-0 whitespace-nowrap"
+                                            >
+                                                Lihat Tim &rarr;
+                                            </a>
+                                        @endif
+                                    </div>
+                                </td>
+                                <td class="py-3 px-3 text-md-on-surface-variant">
+                                    {{ $unit->sumberDanaDefault?->nama ?? 'Sesuai Pengajuan' }}
+                                </td>
+                                <td class="py-3 px-3 whitespace-nowrap">
+                                    <span class="inline-flex items-center gap-1.5 text-xs font-medium {{ $unit->is_active ? 'text-md-tertiary' : 'text-md-error' }}">
+                                        <span aria-hidden="true" class="h-2 w-2 rounded-full {{ $unit->is_active ? 'bg-md-tertiary' : 'bg-md-error' }}"></span>
+                                        {{ $unit->is_active ? 'Aktif' : 'Nonaktif' }}
+                                    </span>
+                                </td>
+                                <td class="py-3 pl-3 pr-4 text-right whitespace-nowrap">
+                                    <div class="inline-flex items-center gap-1 justify-end">
+                                        <button
+                                            type="button"
+                                            wire:click="openEditModal({{ $unit->id }})"
+                                            class="hallmark-control p-1.5 rounded-lg text-md-on-surface-variant hover:text-md-primary hover:bg-md-surface-container transition-colors cursor-pointer"
+                                            title="Edit Unit"
+                                            aria-label="Edit {{ $unit->nama }}"
+                                        >
+                                            <svg aria-hidden="true" class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+                                            </svg>
+                                        </button>
+                                        <button
+                                            type="button"
+                                            wire:click="toggleActive({{ $unit->id }})"
+                                            class="hallmark-control p-1.5 rounded-lg transition-colors cursor-pointer {{ $unit->is_active ? 'text-md-warning hover:bg-md-warning-container' : 'text-md-tertiary hover:bg-md-tertiary-container' }}"
+                                            title="{{ $unit->is_active ? 'Nonaktifkan' : 'Aktifkan' }}"
+                                            aria-label="{{ $unit->is_active ? 'Nonaktifkan' : 'Aktifkan' }} {{ $unit->nama }}"
+                                        >
+                                            <svg aria-hidden="true" class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636" />
+                                            </svg>
+                                        </button>
+                                    </div>
+                                </td>
+                            </tr>
+                        @endforeach
                     @endforeach
-                @endforeach
-            </tbody>
-        </table>
+                </tbody>
+            </table>
+        </div>
     </div>
 
     {{-- MODAL TAMBAH / EDIT DIVISI & UNIT --}}
     @if ($showModal)
-        <div class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs">
+        <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="modal-unit-title"
+            class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-md-scrim"
+        >
             <div
-                class="bg-white rounded-3xl border border-slate-200 shadow-xl max-w-md w-full overflow-hidden"
+                class="bg-md-surface-container-lowest rounded-2xl border border-md-outline-variant shadow-lg max-w-md w-full overflow-hidden"
                 @click.outside="$wire.set('showModal', false)"
             >
-                <div class="px-6 py-5 border-b border-slate-100 flex items-center justify-between">
-                    <h2 class="text-base font-bold text-[#0F2F57]">
+                <div class="px-6 py-4 border-b border-md-outline-variant/80 flex items-center justify-between gap-3">
+                    <h2 id="modal-unit-title" class="text-base font-bold text-md-primary">
                         {{ $editingId ? 'Edit Divisi / Unit' : ($form_parent_id ? 'Tambah Unit Anak' : 'Tambah Divisi Induk') }}
                     </h2>
                     <button
                         type="button"
                         wire:click="$set('showModal', false)"
-                        class="p-2 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
+                        aria-label="Tutup dialog"
+                        class="hallmark-control min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-xl text-md-on-surface-variant hover:text-md-on-surface hover:bg-md-surface-container-low transition-colors cursor-pointer"
                     >
-                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <svg aria-hidden="true" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
                         </svg>
                     </button>
@@ -444,13 +492,13 @@
                     {{-- Tipe & Urutan --}}
                     <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
                         <div class="sm:col-span-2">
-                            <label for="form_tipe" class="block text-xs font-semibold text-slate-700 mb-1">
+                            <label for="form_tipe" class="block text-xs font-medium text-md-on-surface-variant mb-1">
                                 Tipe Organisasi *
                             </label>
                             <select
                                 id="form_tipe"
                                 wire:model.live="form_tipe"
-                                class="w-full min-h-[44px] rounded-xl border border-slate-300 text-xs text-slate-800 px-3 py-2 bg-white focus:border-[#1E60D5] focus:outline-hidden"
+                                class="hallmark-field w-full min-h-[44px] rounded-xl text-xs text-md-on-surface px-3 py-2 bg-md-surface-container-lowest"
                             >
                                 <option value="divisi">Divisi (Tingkat Induk)</option>
                                 <option value="unit">Unit (Tingkat Anak di bawah Divisi)</option>
@@ -458,7 +506,7 @@
                         </div>
 
                         <div class="sm:col-span-1">
-                            <label for="form_urutan" class="block text-xs font-semibold text-slate-700 mb-1">
+                            <label for="form_urutan" class="block text-xs font-medium text-md-on-surface-variant mb-1">
                                 Urutan *
                             </label>
                             <input
@@ -467,11 +515,12 @@
                                 wire:model="form_urutan"
                                 min="0"
                                 max="9999"
-                                class="w-full min-h-[44px] rounded-xl border border-slate-300 text-xs font-mono tabular-nums text-slate-900 px-3 py-2 bg-white focus:border-[#1E60D5] focus:outline-hidden @error('form_urutan') border-red-500 @enderror"
+                                @error('form_urutan') aria-invalid="true" @enderror
+                                class="hallmark-field w-full min-h-[44px] rounded-xl text-xs font-mono tabular-nums text-md-on-surface px-3 py-2 bg-md-surface-container-lowest"
                                 required
                             />
                             @error('form_urutan')
-                                <p class="text-xs text-red-600 mt-1 font-medium">{{ $message }}</p>
+                                <p role="alert" class="text-xs text-md-error mt-1 font-medium">{{ $message }}</p>
                             @enderror
                         </div>
                     </div>
@@ -479,13 +528,14 @@
                     {{-- Parent Divisi (jika unit anak) --}}
                     @if ($form_tipe === 'unit')
                         <div>
-                            <label for="form_parent_id" class="block text-xs font-semibold text-slate-700 mb-1">
+                            <label for="form_parent_id" class="block text-xs font-medium text-md-on-surface-variant mb-1">
                                 Divisi Induk *
                             </label>
                             <select
                                 id="form_parent_id"
                                 wire:model.live="form_parent_id"
-                                class="w-full min-h-[44px] rounded-xl border border-slate-300 text-xs text-slate-800 px-3 py-2 bg-white focus:border-[#1E60D5] focus:outline-hidden"
+                                @error('form_parent_id') aria-invalid="true" @enderror
+                                class="hallmark-field w-full min-h-[44px] rounded-xl text-xs text-md-on-surface px-3 py-2 bg-md-surface-container-lowest"
                                 required
                             >
                                 <option value="">Pilih Divisi Induk...</option>
@@ -494,7 +544,7 @@
                                 @endforeach
                             </select>
                             @error('form_parent_id')
-                                <p class="text-xs text-red-600 mt-1 font-medium">{{ $message }}</p>
+                                <p role="alert" class="text-xs text-md-error mt-1 font-medium">{{ $message }}</p>
                             @enderror
                         </div>
                     @endif
@@ -502,7 +552,7 @@
                     {{-- Kode & Nama --}}
                     <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
                         <div class="sm:col-span-1">
-                            <label for="form_kode" class="block text-xs font-semibold text-slate-700 mb-1">
+                            <label for="form_kode" class="block text-xs font-medium text-md-on-surface-variant mb-1">
                                 Kode *
                             </label>
                             <input
@@ -510,16 +560,17 @@
                                 id="form_kode"
                                 wire:model="form_kode"
                                 placeholder="DIV-SEK / UNT-SEK-HUM"
-                                class="w-full min-h-[44px] rounded-xl border border-slate-300 text-xs font-mono font-bold uppercase text-slate-900 px-3 py-2 bg-white focus:border-[#1E60D5] focus:outline-hidden @error('form_kode') border-red-500 @enderror"
+                                @error('form_kode') aria-invalid="true" @enderror
+                                class="hallmark-field w-full min-h-[44px] rounded-xl text-xs font-mono font-bold text-md-on-surface px-3 py-2 bg-md-surface-container-lowest"
                                 required
                             />
                             @error('form_kode')
-                                <p class="text-xs text-red-600 mt-1 font-medium">{{ $message }}</p>
+                                <p role="alert" class="text-xs text-md-error mt-1 font-medium">{{ $message }}</p>
                             @enderror
                         </div>
 
                         <div class="sm:col-span-2">
-                            <label for="form_nama" class="block text-xs font-semibold text-slate-700 mb-1">
+                            <label for="form_nama" class="block text-xs font-medium text-md-on-surface-variant mb-1">
                                 Nama Divisi/Unit *
                             </label>
                             <input
@@ -527,24 +578,25 @@
                                 id="form_nama"
                                 wire:model="form_nama"
                                 placeholder="Contoh: Unit Humas, GA, dan IT"
-                                class="w-full min-h-[44px] rounded-xl border border-slate-300 text-xs text-slate-900 px-3 py-2 bg-white focus:border-[#1E60D5] focus:outline-hidden @error('form_nama') border-red-500 @enderror"
+                                @error('form_nama') aria-invalid="true" @enderror
+                                class="hallmark-field w-full min-h-[44px] rounded-xl text-xs text-md-on-surface px-3 py-2 bg-md-surface-container-lowest"
                                 required
                             />
                             @error('form_nama')
-                                <p class="text-xs text-red-600 mt-1 font-medium">{{ $message }}</p>
+                                <p role="alert" class="text-xs text-md-error mt-1 font-medium">{{ $message }}</p>
                             @enderror
                         </div>
                     </div>
 
                     {{-- Sumber Dana Default --}}
                     <div>
-                        <label for="form_sumber_dana_default_id" class="block text-xs font-semibold text-slate-700 mb-1">
+                        <label for="form_sumber_dana_default_id" class="block text-xs font-medium text-md-on-surface-variant mb-1">
                             Sumber Dana Default
                         </label>
                         <select
                             id="form_sumber_dana_default_id"
                             wire:model="form_sumber_dana_default_id"
-                            class="w-full min-h-[44px] rounded-xl border border-slate-300 text-xs text-slate-800 px-3 py-2 bg-white focus:border-[#1E60D5] focus:outline-hidden"
+                            class="hallmark-field w-full min-h-[44px] rounded-xl text-xs text-md-on-surface px-3 py-2 bg-md-surface-container-lowest"
                         >
                             <option value="">Fleksibel (Sesuai Pengajuan)</option>
                             @foreach ($sumberDanaList as $sd)
@@ -554,17 +606,17 @@
                     </div>
 
                     {{-- Modal Footer --}}
-                    <div class="pt-3 border-t border-slate-100 flex items-center justify-end gap-2.5">
+                    <div class="pt-3 border-t border-md-outline-variant/70 flex items-center justify-end gap-2.5">
                         <button
                             type="button"
                             wire:click="$set('showModal', false)"
-                            class="min-h-[44px] px-4 py-2.5 rounded-full border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer"
+                            class="hallmark-control min-h-[44px] px-4 py-2 rounded-xl border border-md-outline bg-md-surface-container-lowest text-xs font-semibold text-md-on-surface hover:bg-md-surface-container-low transition-colors cursor-pointer"
                         >
                             Batal
                         </button>
                         <button
                             type="submit"
-                            class="min-h-[44px] px-5 py-2.5 rounded-full bg-[#1E60D5] hover:bg-[#0F2F57] text-white text-xs font-semibold transition-colors cursor-pointer shadow-xs"
+                            class="hallmark-control min-h-[44px] px-5 py-2 rounded-full bg-md-primary hover:bg-md-primary-hover text-md-on-primary text-xs font-semibold transition-colors cursor-pointer"
                         >
                             Simpan
                         </button>

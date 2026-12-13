@@ -80,13 +80,14 @@ class UmpDetail extends Component
     public function mount(int $id): void
     {
         $this->umpId = $id;
+        abort_unless(Auth::user()?->can('view', $this->ump), 403, 'Anda tidak memiliki hak akses untuk melihat laporan dari divisi lain.');
         $this->loadItems();
     }
 
     public function getUmpProperty(): Ump
     {
-        return Ump::with([
-            'pencairan.permohonan.unit',
+        $ump = Ump::with([
+            'pencairan.permohonan.unit.parent',
             'pencairan.buktiTransfer',
             'pj.unit',
             'verifikator',
@@ -97,6 +98,10 @@ class UmpDetail extends Component
             'approvals.recordedBy.leveling',
             'lampiran',
         ])->findOrFail($this->umpId);
+
+        abort_unless(Auth::user()?->can('view', $ump), 403, 'Anda tidak memiliki hak akses untuk melihat laporan dari divisi lain.');
+
+        return $ump;
     }
 
     public function getIsEditableProperty(): bool
@@ -112,24 +117,24 @@ class UmpDetail extends Component
             if ($target->verifikasi_keuangan_at === null) {
                 return [
                     'label' => 'Menunggu Verifikasi Keuangan',
-                    'class' => 'bg-amber-50 text-amber-800 border-amber-200',
+                    'class' => 'bg-md-warning-container text-md-on-warning-container border-md-warning-outline',
                 ];
             }
 
             return [
                 'label' => 'Menunggu TTD Mgr Keuangan',
-                'class' => 'bg-indigo-50 text-indigo-700 border-indigo-200',
+                'class' => 'bg-md-primary-container text-md-on-primary-container border-md-primary/25',
             ];
         }
 
         return match ($status) {
-            'draft' => ['label' => 'Draft', 'class' => 'bg-slate-100 text-slate-700 border-slate-200'],
-            'perlu_perbaikan' => ['label' => 'Perlu Perbaikan', 'class' => 'bg-amber-50 text-amber-800 border-amber-200'],
-            'ttd_pj' => ['label' => 'Menunggu Diperiksa', 'class' => 'bg-blue-50 text-blue-700 border-blue-200'],
-            'ttd_kepala_keuangan' => ['label' => 'Menunggu TTD Kepala Keuangan', 'class' => 'bg-purple-50 text-purple-700 border-purple-200'],
-            'selesai' => ['label' => 'Selesai', 'class' => 'bg-emerald-50 text-emerald-700 border-emerald-200'],
-            'dibatalkan' => ['label' => 'Void', 'class' => 'bg-red-50 text-red-700 border-red-200'],
-            default => ['label' => ucfirst(str_replace('_', ' ', $status)), 'class' => 'bg-slate-100 text-slate-600 border-slate-200'],
+            'draft' => ['label' => 'Draft', 'class' => 'bg-md-surface-container text-md-on-surface-variant border-md-outline-variant'],
+            'perlu_perbaikan' => ['label' => 'Perlu Perbaikan', 'class' => 'bg-md-warning-container text-md-on-warning-container border-md-warning-outline'],
+            'ttd_pj' => ['label' => 'Menunggu Diperiksa', 'class' => 'bg-md-primary-container text-md-on-primary-container border-md-primary/25'],
+            'ttd_kepala_keuangan' => ['label' => 'Menunggu TTD Kepala Keuangan', 'class' => 'bg-md-secondary-container text-md-on-secondary-container border-md-outline-variant'],
+            'selesai' => ['label' => 'Selesai', 'class' => 'bg-md-tertiary-container text-md-on-tertiary-container border-md-tertiary/25'],
+            'dibatalkan' => ['label' => 'Void', 'class' => 'bg-md-error-container text-md-on-error-container border-md-error/30'],
+            default => ['label' => ucfirst(str_replace('_', ' ', $status)), 'class' => 'bg-md-surface-container text-md-on-surface-variant border-md-outline-variant'],
         };
     }
 
@@ -598,7 +603,7 @@ class UmpDetail extends Component
 
         $this->pendingRowFiles = [];
         $this->loadItems();
-        $msg = 'Laporan berhasil diajukan dan menunggu tanda tangan Penanggung Jawab.';
+        $msg = 'Laporan berhasil diajukan dan diteruskan untuk pemeriksaan.';
         session()->flash('success', $msg);
         $this->dispatch('notify', ['type' => 'success', 'message' => $msg]);
     }
@@ -939,7 +944,14 @@ class UmpDetail extends Component
      */
     public function getPenerimaCandidatesProperty(): array
     {
-        $divisiId = $this->ump->pencairan?->permohonan?->unit?->getDivisiId();
+        $currentUser = Auth::user();
+        $ump = $this->ump;
+
+        if (! $this->isEditable || ! $currentUser || ! ($ump->pj_id === $currentUser->id || $currentUser->is_petugas_input || $currentUser->role === 'admin' || $currentUser->isKeuangan())) {
+            return [];
+        }
+
+        $divisiId = $ump->pencairan?->permohonan?->unit?->getDivisiId();
 
         $query = User::with(['unit', 'leveling'])->where('is_active', true);
 

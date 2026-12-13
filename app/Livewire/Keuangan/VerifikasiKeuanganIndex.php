@@ -4,6 +4,7 @@ namespace App\Livewire\Keuangan;
 
 use App\Models\Permohonan;
 use App\Models\Ump;
+use App\Services\PermohonanHistoryService;
 use App\Services\PermohonanWorkflow;
 use App\Services\UmpWorkflow;
 use App\Services\VerifikasiKeuangan;
@@ -23,12 +24,20 @@ class VerifikasiKeuanganIndex extends Component
     #[Url(as: 'tab')]
     public string $activeTab = 'permohonan';
 
+    #[Url(as: 'focus')]
+    public ?int $focusId = null;
+
     public string $search = '';
 
     // Tab 1: Verifikasi Permohonan Dana
+    #[Url(as: 'filter', except: 'semua')]
     public string $permohonanFilter = 'semua';
 
     public ?int $selectedPermohonanId = null;
+
+    public ?int $expandedHistoryId = null;
+
+    public string $drawerTab = 'keputusan';
 
     public array $permohonanApprovedAmounts = [];
 
@@ -39,6 +48,7 @@ class VerifikasiKeuanganIndex extends Component
     public string $permohonanCancelNotes = '';
 
     // Tab 2: Verifikasi Laporan (UMP)
+    #[Url(as: 'status', except: 'semua')]
     public string $filterStatus = 'semua';
 
     public ?int $dokumenDipilih = null;
@@ -64,9 +74,7 @@ class VerifikasiKeuanganIndex extends Component
     {
         Gate::authorize('verifikasi-keuangan');
         $this->activeTab = in_array($tab, ['permohonan', 'laporan'], true) ? $tab : 'permohonan';
-        $this->tutupCatatan();
-        $this->tutupPersetujuan();
-        $this->tutupPermohonan();
+        $this->tutupDrawer();
     }
 
     public function setPermohonanFilter(string $filter): void
@@ -74,7 +82,63 @@ class VerifikasiKeuanganIndex extends Component
         Gate::authorize('verifikasi-keuangan');
         $allowed = ['menunggu_keuangan', 'menunggu_tu', 'siap_cair', 'semua'];
         $this->permohonanFilter = in_array($filter, $allowed, true) ? $filter : 'semua';
+        $this->tutupDrawer();
+    }
+
+    public function toggleHistory(int $id): void
+    {
+        Gate::authorize('verifikasi-keuangan');
+        if ($this->expandedHistoryId === $id) {
+            $this->expandedHistoryId = null;
+            $this->drawerTab = 'keputusan';
+
+            return;
+        }
+
+        $this->selectedPermohonanId = null;
+        $this->confirmingCancelPermohonan = false;
+        $this->expandedHistoryId = $id;
+        $this->drawerTab = 'riwayat';
+    }
+
+    public function switchDrawerTab(string $tab): void
+    {
+        Gate::authorize('verifikasi-keuangan');
+        $target = in_array($tab, ['keputusan', 'riwayat'], true) ? $tab : 'riwayat';
+
+        if ($target === 'keputusan') {
+            $activeId = $this->selectedPermohonanId ?? $this->expandedHistoryId;
+            if ($activeId !== null && $this->selectedPermohonanId !== $activeId) {
+                $pmh = Permohonan::with(['items', 'user.leveling', 'unit.parent', 'levelingRequired'])->find($activeId);
+                if ($pmh && $pmh->status === 'diketahui_kadiv' && (new PermohonanWorkflow)->canUserApprove(Auth::user(), $pmh)) {
+                    $this->pilihPermohonan($activeId);
+
+                    return;
+                }
+            }
+        }
+
+        $this->drawerTab = $target;
+    }
+
+    public function tutupDrawer(): void
+    {
         $this->tutupPermohonan();
+        $this->tutupCatatan();
+        $this->tutupPersetujuan();
+        $this->expandedHistoryId = null;
+        $this->drawerTab = 'keputusan';
+    }
+
+    public function resetQueueFilters(): void
+    {
+        Gate::authorize('verifikasi-keuangan');
+        $this->search = '';
+        if ($this->activeTab === 'permohonan') {
+            $this->permohonanFilter = 'semua';
+        } else {
+            $this->filterStatus = 'semua';
+        }
     }
 
     public function pilihPermohonan(int $id): void
@@ -97,6 +161,8 @@ class VerifikasiKeuanganIndex extends Component
         }
 
         $this->selectedPermohonanId = $id;
+        $this->expandedHistoryId = null;
+        $this->drawerTab = 'keputusan';
     }
 
     public function tutupPermohonan(): void
@@ -396,13 +462,21 @@ class VerifikasiKeuanganIndex extends Component
             'semua' => Permohonan::whereIn('status', ['menunggu_tu', 'diketahui_kadiv', 'disetujui_keuangan'])->count(),
         ];
 
+        $pendingTotalDiminta = (int) Permohonan::where('status', 'diketahui_kadiv')->sum('total_diminta');
+        $siapCairTotal = (int) Permohonan::where('status', 'disetujui_keuangan')->sum('total_disetujui');
+
         $pmhQuery = Permohonan::with([
             'unit.parent',
             'user.leveling',
             'user.unit.parent',
+            'pengusul',
             'kodeAnggaran',
             'items',
             'levelingRequired',
+            'pencairan.ump.pj',
+            'approvals.approver.leveling',
+            'approvals.expectedSigner.leveling',
+            'approvals.recordedBy.leveling',
         ]);
 
         match ($this->permohonanFilter) {
@@ -413,16 +487,45 @@ class VerifikasiKeuanganIndex extends Component
         };
 
         $permohonanDocs = $pmhQuery->orderByDesc('updated_at')->orderByDesc('id')->get();
-        $permohonanItems = $permohonanDocs->map(function (Permohonan $pmh) use ($pmhWorkflow, $user): array {
+        $historiesByPmh = (new PermohonanHistoryService)->forPermohonans($permohonanDocs);
+
+        $permohonanItems = $permohonanDocs->map(function (Permohonan $pmh) use ($pmhWorkflow, $user, $historiesByPmh): array {
             $statusBadge = match ($pmh->status) {
-                'menunggu_tu' => ['label' => 'Menunggu Pos Anggaran TU', 'class' => 'bg-amber-50 text-amber-800 border-amber-200'],
+                'menunggu_tu' => [
+                    'label' => 'Menunggu Pos Anggaran TU',
+                    'dot' => 'bg-md-warning',
+                    'text' => 'text-md-on-warning-container',
+                    'class' => 'bg-md-warning-container text-md-on-warning-container border-md-warning-outline',
+                ],
                 'diketahui_kadiv' => [
                     'label' => $pmh->persetujuan_sementara !== null ? 'Disetujui Sementara (Belum Siap Cair)' : 'Menunggu Persetujuan Keuangan',
-                    'class' => 'bg-purple-50 text-purple-700 border-purple-200',
+                    'dot' => $pmh->persetujuan_sementara !== null ? 'bg-md-secondary' : 'bg-md-primary',
+                    'text' => 'text-md-on-primary-container',
+                    'class' => 'bg-md-primary-container text-md-on-primary-container border-md-outline-variant',
                 ],
-                'disetujui_keuangan' => ['label' => 'Disetujui Keuangan (Siap PPD)', 'class' => 'bg-emerald-50 text-emerald-700 border-emerald-200'],
-                default => ['label' => ucfirst(str_replace('_', ' ', $pmh->status)), 'class' => 'bg-slate-100 text-slate-700 border-slate-200'],
+                'disetujui_keuangan' => [
+                    'label' => 'Disetujui Keuangan (Siap PPD)',
+                    'dot' => 'bg-md-tertiary',
+                    'text' => 'text-md-tertiary',
+                    'class' => 'bg-md-tertiary-container text-md-on-tertiary-container border-md-tertiary',
+                ],
+                default => [
+                    'label' => ucfirst(str_replace('_', ' ', $pmh->status)),
+                    'dot' => 'bg-md-outline',
+                    'text' => 'text-md-on-surface-variant',
+                    'class' => 'bg-md-surface-container-low text-md-on-surface-variant border-md-outline-variant',
+                ],
             };
+
+            $history = $historiesByPmh[$pmh->id] ?? [
+                'events' => [],
+                'revision_count' => 0,
+                'edit_count' => 0,
+                'total_events' => 0,
+                'latest_revision_note' => null,
+                'latest_revision_by' => null,
+                'latest_revision_at' => null,
+            ];
 
             return [
                 'id' => $pmh->id,
@@ -448,6 +551,12 @@ class VerifikasiKeuanganIndex extends Component
                 'canAssignBudget' => $pmh->status === 'menunggu_tu' && $pmhWorkflow->canUserAssignBudget($user, $pmh),
                 'canCairkan' => $pmh->status === 'disetujui_keuangan' && ($user->isKeuangan() || $user->isAdmin() || (bool) $user->is_petugas_input),
                 'isSelfOrPengusul' => $pmhWorkflow->isSelfOrPengusul($user, $pmh),
+                'history' => $history,
+                'revisionCount' => $history['revision_count'],
+                'editCount' => $history['edit_count'],
+                'latestRevisionNote' => $history['latest_revision_note'],
+                'latestRevisionBy' => $history['latest_revision_by'],
+                'latestRevisionAt' => $history['latest_revision_at'],
             ];
         });
 
@@ -544,28 +653,70 @@ class VerifikasiKeuanganIndex extends Component
             ]))), $term));
         }
 
+        if ($this->focusId !== null && $this->activeTab === 'laporan') {
+            $items = $items->sortByDesc(fn (array $item) => $item['id'] === $this->focusId ? 1 : 0);
+        }
+
+        $permohonanList = $permohonanItems->values();
+        $umpList = $items->values();
+
+        $activePmhId = $this->selectedPermohonanId ?? $this->expandedHistoryId;
+        $activeDrawerPmh = $activePmhId !== null
+            ? $permohonanList->firstWhere('id', $activePmhId)
+            : null;
+
+        $activeUmpId = $this->dokumenDipilih ?? $this->approvalTargetId;
+        $activeDrawerUmp = $activeUmpId !== null
+            ? $umpList->firstWhere('id', $activeUmpId)
+            : null;
+
         return view('livewire.keuangan.verifikasi-keuangan-index', [
-            'permohonanItems' => $permohonanItems->values(),
+            'permohonanItems' => $permohonanList,
             'permohonanCounts' => $permohonanCounts,
-            'items' => $items->values(),
+            'pendingTotalDiminta' => $pendingTotalDiminta,
+            'siapCairTotal' => $siapCairTotal,
+            'items' => $umpList,
             'counts' => $counts,
+            'activeDrawerPmh' => $activeDrawerPmh,
+            'activeDrawerUmp' => $activeDrawerUmp,
         ]);
     }
 
     /**
-     * @return array{label: string, class: string}
+     * @return array{label: string, dot: string, text: string, class: string}
      */
     private function resolveStatusBadge(Ump $ump): array
     {
-        return match ($ump->status) {
-            'perlu_perbaikan' => ['label' => 'Perlu Perbaikan', 'class' => 'bg-amber-50 text-amber-900 border-amber-200'],
-            'ttd_manager_keuangan' => $ump->verifikasi_keuangan_at === null
-                ? ['label' => 'Menunggu Verifikasi Keuangan', 'class' => 'bg-amber-50 text-amber-800 border-amber-200']
-                : ['label' => 'Menunggu TTD Mgr Keuangan', 'class' => 'bg-indigo-50 text-indigo-700 border-indigo-200'],
-            'ttd_kepala_keuangan' => ['label' => 'Menunggu TTD Kepala Keuangan', 'class' => 'bg-purple-50 text-purple-700 border-purple-200'],
-            'selesai' => ['label' => 'Selesai', 'class' => 'bg-emerald-50 text-emerald-700 border-emerald-200'],
-            'dibatalkan' => ['label' => 'Void', 'class' => 'bg-red-50 text-red-700 border-red-200'],
-            default => ['label' => ucfirst(str_replace('_', ' ', $ump->status)), 'class' => 'bg-slate-100 text-slate-700 border-slate-200'],
-        };
+        $badge = Ump::statusBadge($ump->status, $ump);
+
+        return [
+            'label' => $badge['label'],
+            'dot' => match ($ump->status) {
+                'perlu_perbaikan' => 'bg-md-warning',
+                'ttd_manager_keuangan' => $ump->verifikasi_keuangan_at === null ? 'bg-md-warning' : 'bg-md-primary',
+                'ttd_kepala_keuangan' => 'bg-md-secondary',
+                'selesai' => 'bg-md-tertiary',
+                'dibatalkan' => 'bg-md-error',
+                default => 'bg-md-outline',
+            },
+            'text' => match ($ump->status) {
+                'perlu_perbaikan' => 'text-md-on-warning-container',
+                'ttd_manager_keuangan' => $ump->verifikasi_keuangan_at === null ? 'text-md-on-warning-container' : 'text-md-primary',
+                'ttd_kepala_keuangan' => 'text-md-secondary',
+                'selesai' => 'text-md-tertiary',
+                'dibatalkan' => 'text-md-error',
+                default => 'text-md-on-surface-variant',
+            },
+            'class' => match ($ump->status) {
+                'perlu_perbaikan' => 'bg-md-warning-container text-md-on-warning-container border-md-warning-outline',
+                'ttd_manager_keuangan' => $ump->verifikasi_keuangan_at === null
+                    ? 'bg-md-warning-container text-md-on-warning-container border-md-warning-outline'
+                    : 'bg-md-primary-container text-md-on-primary-container border-md-outline-variant',
+                'ttd_kepala_keuangan' => 'bg-md-secondary-container text-md-on-secondary-container border-md-outline-variant',
+                'selesai' => 'bg-md-tertiary-container text-md-on-tertiary-container border-md-tertiary',
+                'dibatalkan' => 'bg-md-error-container text-md-on-error-container border-md-error',
+                default => 'bg-md-surface-container-low text-md-on-surface-variant border-md-outline-variant',
+            },
+        ];
     }
 }

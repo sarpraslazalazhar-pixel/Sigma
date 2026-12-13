@@ -148,3 +148,11 @@ For UI, copy, people, mobile layout, or code comments work, read `antislop.md` (
 - Code comments: `skills/antislop-code/SKILL.md`
 Before starting, ask the user when antislop applies: during the work, or after it is done.
 <!-- antislop:end -->
+
+## Verifikasi Wajib Sebelum Menyelesaikan Tugas
+Jangan menyatakan tugas selesai sebelum menjalankan dan memastikan seluruh pemeriksaan yang relevan lulus nyata:
+- **PHP berubah:** jalankan `vendor/bin/pint --dirty --format agent`.
+- **Frontend/Blade/CSS/JS berubah:** jalankan `npm run build` dan pastikan build Vite sukses tanpa galat.
+- **Pengujian otomatis:** jalankan `php artisan test <path-test-terkait> --compact` setelah perubahan, dan jalankan `php artisan test --compact` (full suite) untuk perubahan logika/alur kerja lintas modul.
+- **Perubahan layout/UI signifikan:** periksa hasil render langsung di browser (desktop `1440x900` & mobile `390x844`) untuk memastikan 0 console error, 0 failed asset request, dan 0 horizontal overflow (`scrollWidth <= innerWidth`).
+- Laporkan hasil aktual setiap perintah yang dijalankan (jangan pernah mengklaim lulus jika belum dijalankan).

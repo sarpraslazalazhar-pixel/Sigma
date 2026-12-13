@@ -1499,6 +1499,14 @@ class PermohonanWorkflow
             (new DigitalSignatureService)->supersedePendingForDocument($locked, $currentCycle);
             (new AuditLogger)->log('permohonan.revision_requested', $locked, $before, $locked->fresh()->toArray());
 
+            $this->notifyRequesterAndPengusul(
+                $locked,
+                $user,
+                'Permohonan Dana Perlu Perbaikan',
+                "Permohonan dana {$locked->no_pengajuan} dikembalikan oleh {$user->name} untuk perbaikan: {$alasan}",
+                "putusan_permohonan_{$locked->id}_perlu_perbaikan_{$currentCycle}"
+            );
+
             return $locked;
         });
     }
@@ -1552,6 +1560,14 @@ class PermohonanWorkflow
 
             (new DigitalSignatureService)->supersedePendingForDocument($locked, $currentCycle);
             (new AuditLogger)->log('permohonan.rejected', $locked, $before, $locked->fresh()->toArray());
+
+            $this->notifyRequesterAndPengusul(
+                $locked,
+                $user,
+                'Permohonan Dana Ditolak',
+                "Permohonan dana {$locked->no_pengajuan} ditolak oleh {$user->name}: {$alasan}",
+                "putusan_permohonan_{$locked->id}_ditolak_{$currentCycle}"
+            );
 
             return $locked;
         });
@@ -1621,6 +1637,40 @@ class PermohonanWorkflow
 
             return $locked;
         });
+    }
+
+    /**
+     * Kirim notifikasi keputusan permohonan ke pemohon dan pengusul (jika berbeda dan bukan pelaku aksi).
+     */
+    private function notifyRequesterAndPengusul(
+        Permohonan $permohonan,
+        User $actor,
+        string $judul,
+        string $pesan,
+        string $dedupKey
+    ): void {
+        $permohonan->loadMissing(['user', 'pengusul']);
+
+        $recipients = collect([$permohonan->user, $permohonan->pengusul])
+            ->filter(fn ($recipient) => $recipient instanceof User
+                && $recipient->id !== $actor->id
+                && ($recipient->is_active ?? true) !== false)
+            ->unique('id');
+
+        foreach ($recipients as $recipient) {
+            NotificationService::kirim(
+                $recipient,
+                'dokumen_diputuskan',
+                [
+                    'judul' => $judul,
+                    'pesan' => $pesan,
+                    'url' => route('permohonan.detail', $permohonan->id),
+                    'jenis' => 'permohonan',
+                    'entity_id' => $permohonan->id,
+                ],
+                $dedupKey
+            );
+        }
     }
 
     /**
@@ -1789,6 +1839,24 @@ class PermohonanWorkflow
                     ],
                     "putusan_permohonan_{$locked->id}_dicairkan_{$pencairan->id}"
                 );
+            }
+
+            if ($pjId !== $locked->user_id && $pjId !== $user->id) {
+                $pjUser = User::find($pjId);
+                if ($pjUser && ($pjUser->is_active ?? true) !== false) {
+                    NotificationService::kirim(
+                        $pjUser,
+                        'dokumen_menunggu_tindakan',
+                        [
+                            'judul' => 'Anda Ditunjuk sebagai PJ Laporan',
+                            'pesan' => "Dana PPD {$pencairan->no_ppd} ({$locked->no_pengajuan}) telah dicairkan dan Anda ditunjuk sebagai Penanggung Jawab Laporan.",
+                            'url' => route('ump.detail', $ump->id),
+                            'jenis' => 'ump',
+                            'entity_id' => $ump->id,
+                        ],
+                        "ump_pj_{$ump->id}_{$pjUser->id}"
+                    );
+                }
             }
 
             $this->simpanBuktiTransfer($pencairan, $user, $data['bukti_transfer']);

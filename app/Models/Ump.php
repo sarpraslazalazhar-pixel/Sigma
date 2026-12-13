@@ -82,4 +82,57 @@ class Ump extends Model
     {
         return $this->belongsTo(User::class, 'verifikasi_keuangan_oleh');
     }
+
+    /**
+     * Label dan gaya badge untuk status Laporan (UMP).
+     *
+     * @return array{label: string, class: string}
+     */
+    public static function statusBadge(string $status, ?self $ump = null): array
+    {
+        if ($status === 'ttd_manager_keuangan') {
+            if ($ump !== null && $ump->verifikasi_keuangan_at === null) {
+                return [
+                    'label' => 'Menunggu Verifikasi Keuangan',
+                    'class' => 'bg-md-warning-container text-md-on-warning-container border-md-warning-outline',
+                ];
+            }
+
+            return [
+                'label' => 'Menunggu TTD Mgr Keuangan',
+                'class' => 'bg-md-primary-container text-md-on-primary-container border-md-primary/25',
+            ];
+        }
+
+        return match ($status) {
+            'draft' => [
+                'label' => 'Draft',
+                'class' => 'bg-md-surface-container text-md-on-surface-variant border-md-outline-variant',
+            ],
+            'perlu_perbaikan' => [
+                'label' => 'Perlu Perbaikan',
+                'class' => 'bg-md-warning-container text-md-on-warning-container border-md-warning-outline',
+            ],
+            'ttd_pj' => [
+                'label' => 'Menunggu Diperiksa',
+                'class' => 'bg-md-primary-container text-md-on-primary-container border-md-primary/25',
+            ],
+            'ttd_kepala_keuangan' => [
+                'label' => 'Menunggu TTD Kepala Keuangan',
+                'class' => 'bg-md-secondary-container text-md-on-secondary-container border-md-outline-variant',
+            ],
+            'dibatalkan' => [
+                'label' => 'Void',
+                'class' => 'bg-md-error-container text-md-on-error-container border-md-error/30',
+            ],
+            'selesai' => [
+                'label' => 'Selesai',
+                'class' => 'bg-md-tertiary-container text-md-on-tertiary-container border-md-tertiary/25',
+            ],
+            default => [
+                'label' => ucfirst(str_replace('_', ' ', $status)),
+                'class' => 'bg-md-surface-container text-md-on-surface-variant border-md-outline-variant',
+            ],
+        };
+    }
 }

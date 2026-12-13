@@ -15,6 +15,8 @@ class NotificationBell extends Component
 
     public bool $showDropdown = false;
 
+    public bool $onlyUnread = false;
+
     public function mount(): void
     {
         $this->refreshCount();
@@ -76,10 +78,18 @@ class NotificationBell extends Component
         $this->refreshCount();
     }
 
+    public function setOnlyUnread(bool $onlyUnread): void
+    {
+        $this->onlyUnread = $onlyUnread;
+    }
+
     public function render()
     {
-        $notifications = $this->showDropdown
-            ? (Auth::user()?->notifications()->latest()->take(20)->get() ?? collect())
+        $user = Auth::user();
+        $notifications = $this->showDropdown && $user
+            ? ($this->onlyUnread
+                ? $user->unreadNotifications()->latest()->take(20)->get()
+                : $user->notifications()->latest()->take(20)->get())
             : collect();
 
         return view('livewire.components.notification-bell', [

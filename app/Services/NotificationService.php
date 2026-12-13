@@ -31,8 +31,18 @@ class NotificationService
             return;
         }
 
-        static::kirimEmailJikaAktif($penerima, $type, $data);
-        static::kirimBrowserPushJikaAktif($penerima, $type, $data);
+        $dispatchExternal = static function () use ($penerima, $type, $data): void {
+            static::kirimEmailJikaAktif($penerima, $type, $data);
+            static::kirimBrowserPushJikaAktif($penerima, $type, $data);
+        };
+
+        if (DB::transactionLevel() > 0 && ! app()->runningUnitTests()) {
+            DB::afterCommit($dispatchExternal);
+
+            return;
+        }
+
+        $dispatchExternal();
     }
 
     protected static function kirimBrowserPushJikaAktif(User $penerima, string $type, array $data): void

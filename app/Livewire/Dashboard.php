@@ -10,6 +10,7 @@ use App\Models\Ump;
 use App\Models\Unit;
 use App\Services\BudgetCalculator;
 use App\Services\DigitalSignatureService;
+use App\Services\PendingActionCounter;
 use App\Services\PermohonanWorkflow;
 use App\Services\UmpWorkflow;
 use Carbon\Carbon;
@@ -208,6 +209,9 @@ class Dashboard extends Component
         $pendingSignatureReminders = $authUser
             ? (new DigitalSignatureService)->getPendingConfirmationsForUser($authUser)
             : collect();
+        $quickTasks = $authUser
+            ? app(PendingActionCounter::class)->forUser($authUser)
+            : ['total' => 0, 'permohonan' => 0, 'verifikasi_keuangan' => 0, 'ump' => 0, 'pending_signatures' => 0];
 
         return view('livewire.dashboard', [
             'daftarTahun' => $daftarTahun,
@@ -226,6 +230,7 @@ class Dashboard extends Component
             'perluPerhatian' => $perluPerhatian,
             'antreanPersetujuan' => $antreanPersetujuan,
             'pendingSignatureReminders' => $pendingSignatureReminders,
+            'quickTasks' => $quickTasks,
             'monitoringRows' => $monitoringRows,
             'timestamp' => $timestamp,
         ]);

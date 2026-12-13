@@ -523,6 +523,7 @@ class PermohonanEdit extends Component
 
             $workflow = new PermohonanWorkflow;
             $before = $p->toArray();
+            $before['items_summary'] = $this->snapshotItemsSummary($p);
             $programName = $this->kode_anggaran_id
                 ? (KodeAnggaran::find($this->kode_anggaran_id)?->nama ?: $this->program)
                 : (trim($this->program) !== '' ? $this->program : $this->nama_kegiatan);
@@ -576,8 +577,10 @@ class PermohonanEdit extends Component
                 $workflow->simpanLampiranPermohonan($p, Auth::user(), $file);
             }
 
+            $after = $p->fresh()->toArray();
+            $after['items_summary'] = $this->snapshotItemsSummary($p);
             $action = $this->isAwaitingBudget ? 'permohonan.updated_by_tu' : 'permohonan.updated_draft';
-            (new AuditLogger)->log($action, $p, $before, $p->fresh()->toArray());
+            (new AuditLogger)->log($action, $p, $before, $after);
 
             return $p;
         });
@@ -620,6 +623,9 @@ class PermohonanEdit extends Component
                 $p = Permohonan::lockForUpdate()->findOrFail($this->permohonanId);
                 $this->authorizeEdit($p);
                 $workflow = new PermohonanWorkflow;
+                $wasRevision = $p->status === 'perlu_perbaikan';
+                $before = $p->toArray();
+                $before['items_summary'] = $this->snapshotItemsSummary($p);
                 $programName = $this->kode_anggaran_id
                     ? (KodeAnggaran::find($this->kode_anggaran_id)?->nama ?: $this->program)
                     : (trim($this->program) !== '' ? $this->program : $this->nama_kegiatan);
@@ -673,6 +679,17 @@ class PermohonanEdit extends Component
                     $workflow->simpanLampiranPermohonan($p, Auth::user(), $file);
                 }
 
+                $after = $p->fresh()->toArray();
+                $after['items_summary'] = $this->snapshotItemsSummary($p);
+                if ($wasRevision || $this->hasSubstantiveChange($before, $after)) {
+                    (new AuditLogger)->log(
+                        $wasRevision ? 'permohonan.revised' : 'permohonan.updated_before_submit',
+                        $p,
+                        $before,
+                        $after
+                    );
+                }
+
                 return $workflow->submit($p, Auth::user());
             });
         } catch (RuntimeException $e) {
@@ -688,6 +705,38 @@ class PermohonanEdit extends Component
         };
         session()->flash('success', $msg);
         $this->redirect(route('permohonan.detail', $permohonan->id), navigate: true);
+    }
+
+    /**
+     * @return list<array{uraian: string, jumlah_diminta: int}>
+     */
+    private function snapshotItemsSummary(Permohonan $permohonan): array
+    {
+        return $permohonan->items()
+            ->orderBy('id')
+            ->get(['uraian', 'jumlah_diminta'])
+            ->map(fn (PermohonanItem $item): array => [
+                'uraian' => (string) $item->uraian,
+                'jumlah_diminta' => (int) $item->jumlah_diminta,
+            ])
+            ->values()
+            ->all();
+    }
+
+    /**
+     * @param  array<string, mixed>  $before
+     * @param  array<string, mixed>  $after
+     */
+    private function hasSubstantiveChange(array $before, array $after): bool
+    {
+        $tracked = ['unit_id', 'user_id', 'kode_anggaran_id', 'program', 'nama_kegiatan', 'tgl_mulai', 'tgl_selesai', 'sumber_dana_id', 'total_diminta', 'catatan_over', 'items_summary'];
+        foreach ($tracked as $field) {
+            if (($before[$field] ?? null) !== ($after[$field] ?? null)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     public function render(): View

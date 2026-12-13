@@ -392,12 +392,17 @@ class UmpWorkflow
 
             // FR-NTF: Notifikasi ke Kadiv / Approver tahap 1 UMP
             $divisiId = $ump->pencairan?->permohonan?->unit?->getDivisiId() ?? $ump->pencairan?->permohonan?->unit_id;
-            $kadiv = User::where(function ($q) use ($divisiId) {
-                $q->where('unit_id', $divisiId)
-                    ->orWhereHas('unit', fn ($uq) => $uq->where('parent_id', $divisiId));
-            })->whereHas('leveling', fn ($q) => $q->where('urutan', '>=', 3))->first();
+            $kadiv = User::where('is_active', true)
+                ->where('id', '!=', $user->id)
+                ->where(function ($q) use ($divisiId) {
+                    $q->where('unit_id', $divisiId)
+                        ->orWhereHas('unit', fn ($uq) => $uq->where('parent_id', $divisiId));
+                })->whereHas('leveling', fn ($q) => $q->where('urutan', '>=', 3))->first();
             if (! $kadiv) {
-                $kadiv = User::whereHas('leveling', fn ($q) => $q->where('urutan', '>=', 3))->first();
+                $kadiv = User::where('is_active', true)
+                    ->where('id', '!=', $user->id)
+                    ->whereHas('leveling', fn ($q) => $q->where('urutan', '>=', 3))
+                    ->first();
             }
             if ($kadiv) {
                 NotificationService::kirim(
@@ -553,7 +558,14 @@ class UmpWorkflow
             (new AuditLogger)->log("ump.approved.{$tahap}", $locked, $before, $locked->fresh()->toArray());
 
             // FR-NTF: Notifikasi ke PJ
-            if ($locked->pj) {
+            if ($locked->pj && ($locked->pj->is_active ?? true) !== false) {
+                $tahapLabel = match ($tahap) {
+                    'ttd_kadiv' => 'Diperiksa Oleh (Kadiv/Manager)',
+                    'ttd_manager_keuangan' => 'Manager Keuangan',
+                    'ttd_kepala_keuangan' => 'Kepala Divisi Keuangan',
+                    default => str_replace('_', ' ', $tahap),
+                };
+
                 NotificationService::kirim(
                     $locked->pj,
                     'dokumen_diputuskan',
@@ -564,7 +576,7 @@ class UmpWorkflow
                         'entity_id' => $locked->id,
                         'url' => route('ump.detail', $locked->id),
                         'keputusan' => 'disetujui',
-                        'pesan' => "Dokumen Laporan No. PPD {$locked->pencairan?->no_ppd} telah disetujui pada tahap {$tahap}.",
+                        'pesan' => "Dokumen Laporan No. PPD {$locked->pencairan?->no_ppd} telah disetujui pada tahap {$tahapLabel}.",
                     ],
                     "putusan_ump_{$locked->id}_{$nextStatus}_{$siklus}"
                 );

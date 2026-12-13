@@ -95,16 +95,16 @@ Route::middleware('auth')->group(function () {
     })->name('logout');
 });
 
-// SEMENTARA: Dinonaktifkan otomatis jika ARTISAN_RUNNER_ENABLED=false di .env
+// SEMENTARA: Dinonaktifkan secara default; aktifkan eksplisit hanya jika ARTISAN_RUNNER_ENABLED=true di .env
 Route::get('/artisan-runner', function () {
-    if (! env('ARTISAN_RUNNER_ENABLED', true)) {
+    if (! env('ARTISAN_RUNNER_ENABLED', false)) {
         abort(404);
     }
 
     $secret = (string) request()->query('key', '');
-    $expectedKey = (string) env('ARTISAN_KEY', 'sigma123');
+    $expectedKey = (string) env('ARTISAN_KEY', '');
 
-    if (! hash_equals($expectedKey, $secret)) {
+    if ($expectedKey === '' || ! hash_equals($expectedKey, $secret)) {
         abort(403, 'Akses ditolak.');
     }
 

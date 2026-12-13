@@ -141,7 +141,85 @@ class ProfileIndex extends Component
 
         $msg = 'Tanda tangan digital (354 x 236 px) berhasil disimpan.';
         session()->flash('success', $msg);
-        $this->dispatch('notify', type: 'success', message: $msg);
+        $this->dispatch('notify', ['type' => 'success', 'message' => $msg]);
+        $this->dispatch('profile-updated');
+    }
+
+    public function saveDrawnSignature(string $imageDataUrl): void
+    {
+        $prefix = 'data:image/png;base64,';
+        if (! str_starts_with($imageDataUrl, $prefix)) {
+            $this->addError('signatureUpload', 'Format tanda tangan canvas tidak valid (wajib PNG).');
+
+            return;
+        }
+
+        $binary = base64_decode(substr($imageDataUrl, strlen($prefix)), true);
+        if ($binary === false || $binary === '' || strlen($binary) > 2 * 1024 * 1024) {
+            $this->addError('signatureUpload', 'Data tanda tangan tidak valid atau melebihi batas 2 MB.');
+
+            return;
+        }
+
+        $info = @getimagesizefromstring($binary);
+        $width = (int) ($info[0] ?? 0);
+        $height = (int) ($info[1] ?? 0);
+        $mime = (string) ($info['mime'] ?? '');
+
+        if (! is_array($info)
+            || $mime !== 'image/png'
+            || $width !== DigitalSignatureService::SIGNATURE_WIDTH
+            || $height !== DigitalSignatureService::SIGNATURE_HEIGHT
+        ) {
+            $this->addError('signatureUpload', 'Ukuran tanda tangan canvas wajib tepat 354 x 236 px.');
+
+            return;
+        }
+
+        $tmpPath = tempnam(sys_get_temp_dir(), 'sigma_sig_');
+        if ($tmpPath === false || file_put_contents($tmpPath, $binary) === false) {
+            if ($tmpPath !== false && is_file($tmpPath)) {
+                @unlink($tmpPath);
+            }
+            $this->addError('signatureUpload', 'Gagal memproses berkas tanda tangan sementara.');
+
+            return;
+        }
+
+        $user = Auth::user();
+        $before = ['signature_path' => $user->signature_path];
+
+        try {
+            $path = (new DigitalSignatureService)->storeProfileImage(
+                $user,
+                'signatures',
+                $tmpPath,
+                'png',
+                $before['signature_path']
+            );
+        } catch (Exception $exception) {
+            report($exception);
+            $this->addError('signatureUpload', 'Tanda tangan gagal disimpan. Silakan coba lagi.');
+
+            return;
+        } finally {
+            if (is_file($tmpPath)) {
+                @unlink($tmpPath);
+            }
+        }
+
+        $user->signature_path = $path;
+        $user->save();
+
+        (new AuditLogger)->log('profile.signature_drawn', $user, $before, ['signature_path' => $path]);
+
+        $this->signatureUpload = null;
+        $this->resetErrorBag('signatureUpload');
+
+        $msg = 'Tanda tangan digital (354 x 236 px) berhasil disimpan dari canvas.';
+        session()->flash('success', $msg);
+        $this->dispatch('notify', ['type' => 'success', 'message' => $msg]);
+        $this->dispatch('profile-updated');
     }
 
     public function deleteSignature(): void
@@ -222,7 +300,7 @@ class ProfileIndex extends Component
 
         $msg = 'Email akun Anda berhasil disimpan.';
         session()->flash('success', $msg);
-        $this->dispatch('notify', type: 'success', message: $msg);
+        $this->dispatch('notify', ['type' => 'success', 'message' => $msg]);
     }
 
     private function validateProfileImageUpload(string $field, bool $isRequired = false, bool $isSignature = false): void

@@ -107,16 +107,16 @@ class AuditLogIndex extends Component
     {
         $act = strtolower($action);
         if (str_contains($act, 'create') || str_contains($act, 'sahkan') || str_contains($act, 'tambah') || str_contains($act, 'aktif')) {
-            return 'bg-emerald-50 text-emerald-800 border-emerald-200';
+            return 'bg-md-tertiary-container text-md-on-tertiary-container border-md-tertiary/25';
         }
         if (str_contains($act, 'update') || str_contains($act, 'ubah') || str_contains($act, 'edit')) {
-            return 'bg-blue-50 text-blue-800 border-blue-200';
+            return 'bg-md-primary-container text-md-on-primary-container border-md-primary/25';
         }
         if (str_contains($act, 'hapus') || str_contains($act, 'delete') || str_contains($act, 'nonaktif') || str_contains($act, 'batal') || str_contains($act, 'tutup')) {
-            return 'bg-amber-50 text-amber-800 border-amber-200';
+            return 'bg-md-warning-container text-md-on-warning-container border-md-warning-outline';
         }
 
-        return 'bg-slate-100 text-slate-700 border-slate-200';
+        return 'bg-md-surface-container text-md-on-surface-variant border-md-outline-variant';
     }
 
     public function render(): View

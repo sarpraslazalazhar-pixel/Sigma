@@ -1,56 +1,62 @@
 <div
-    class="space-y-6"
+    class="space-y-5"
     x-data="profileImageCropper($wire)"
     @profile-updated.window="if (window.Livewire) {}"
 >
     {{-- Header --}}
-    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div>
-            <div class="flex items-center gap-2 mb-1">
-                <span class="text-xs font-semibold text-slate-500 uppercase tracking-wider">Pengaturan Akun</span>
-            </div>
-            <h1 class="text-xl sm:text-2xl font-bold text-[#0F2F57] tracking-tight">
+    <header class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between border-b border-md-outline-variant pb-4">
+        <div class="min-w-0 space-y-1">
+            <h1 class="text-2xl font-bold tracking-tight text-md-primary">
                 Profil Saya &amp; Tanda Tangan Digital
             </h1>
-            <p class="text-xs text-slate-500 mt-1">
-                Kelola foto profil (rasio 1:1), kata sandi akun, dan tanda tangan digital (354 &times; 236 px) untuk dokumen PDF SIGMA.
-            </p>
+            <dl class="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-md-on-surface-variant">
+                <div class="flex items-baseline gap-1.5">
+                    <dt>Akun</dt>
+                    <dd class="font-mono font-semibold text-md-on-surface">{{ '@' . $user->username }}</dd>
+                </div>
+                <span aria-hidden="true" class="hidden sm:inline-block h-3 w-px bg-md-outline-variant"></span>
+                <div class="inline-flex items-center gap-1.5">
+                    <dt>TTD Digital</dt>
+                    @if ($user->signatureUrl())
+                        <dd class="inline-flex items-center gap-1.5 font-medium text-md-tertiary">
+                            <span aria-hidden="true" class="h-2 w-2 rounded-full bg-md-tertiary"></span>
+                            Tersimpan (354 &times; 236 px)
+                        </dd>
+                    @else
+                        <dd class="inline-flex items-center gap-1.5 font-medium text-md-on-warning-container">
+                            <span aria-hidden="true" class="h-2 w-2 rounded-full bg-md-warning"></span>
+                            Belum diunggah
+                        </dd>
+                    @endif
+                </div>
+            </dl>
         </div>
 
         <a
             href="{{ route('dashboard') }}"
             wire:navigate
-            class="min-h-[44px] px-4 py-2.5 rounded-full border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors inline-flex items-center gap-2 self-start sm:self-auto"
+            class="hallmark-control min-h-[44px] px-4 py-2 rounded-xl border border-md-outline bg-md-surface-container-lowest text-xs font-semibold text-md-on-surface hover:bg-md-surface-container-low transition-colors inline-flex items-center gap-2 self-start sm:self-auto whitespace-nowrap"
         >
-            <svg class="w-4 h-4 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <svg aria-hidden="true" class="w-4 h-4 text-md-on-surface-variant shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18" />
             </svg>
             <span>Kembali ke Dashboard</span>
         </a>
-    </div>
+    </header>
 
     {{-- Pengingat Dokumen Menunggu TTD Digital User Ini --}}
     @if ($pendingSignatures->isNotEmpty())
-        <div class="p-4 sm:p-5 rounded-2xl bg-amber-50 border-2 border-amber-300 shadow-xs space-y-3">
-            <div class="flex items-start justify-between gap-3">
-                <div class="flex items-start gap-3">
-                    <span class="w-9 h-9 rounded-xl bg-amber-200 text-amber-800 flex items-center justify-center shrink-0">
-                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
-                        </svg>
-                    </span>
-                    <div>
-                        <h2 class="text-xs sm:text-sm font-bold text-amber-950">
-                            {{ $pendingSignatures->count() }} Dokumen Menunggu Tanda Tangan Digital Anda
-                        </h2>
-                        <p class="text-xs text-amber-950 mt-0.5">
-                            Dokumen berikut diajukan atau disetujui sementara melalui perwakilan (TU, Admin, atau Keuangan) atas nama Anda. Pastikan tanda tangan digital (354 &times; 236 px) Anda tersimpan, lalu buka dokumen untuk menyetujui dan membubuhkan TTD ke PDF.
-                        </p>
-                    </div>
-                </div>
+        <section aria-label="Dokumen Menunggu Tanda Tangan Digital" class="p-4 sm:p-5 rounded-2xl bg-md-warning-container/60 border border-md-warning-outline space-y-3">
+            <div>
+                <h2 class="text-sm font-bold text-md-on-warning-container">
+                    {{ $pendingSignatures->count() }} Dokumen Menunggu Tanda Tangan Digital Anda
+                </h2>
+                <p class="text-xs text-md-on-warning-container mt-0.5 leading-relaxed">
+                    Dokumen berikut diajukan atau disetujui sementara melalui perwakilan (TU, Admin, atau Keuangan) atas nama Anda. Pastikan tanda tangan digital (354 &times; 236 px) Anda tersimpan, lalu buka dokumen untuk menyetujui dan membubuhkan TTD ke PDF.
+                </p>
             </div>
 
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+            <div class="divide-y divide-md-outline-variant/70 rounded-xl border border-md-outline-variant/80 bg-md-surface-container-lowest">
                 @foreach ($pendingSignatures as $pending)
                     @php
                         $doc = $pending->approvable;
@@ -63,35 +69,35 @@
                     <a
                         href="{{ $docUrl }}"
                         wire:navigate
-                        class="p-3 rounded-xl bg-white border border-amber-200 hover:border-amber-400 flex items-center justify-between gap-3 transition-colors"
+                        class="hallmark-control px-4 py-3 flex items-center justify-between gap-3 hover:bg-md-surface-container-low transition-colors"
                     >
                         <div class="min-w-0">
-                            <div class="flex items-center gap-2">
-                                <span class="font-mono text-xs font-bold text-[#0F2F57] truncate">{{ $docNo }}</span>
-                                <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-100 text-amber-800 shrink-0">{{ $tahapName }}</span>
+                            <div class="flex items-center gap-2 flex-wrap">
+                                <span class="font-mono text-xs font-bold text-md-primary truncate">{{ $docNo }}</span>
+                                <span class="px-1.5 py-0.5 rounded-sm text-[11px] font-semibold bg-md-warning-container text-md-on-warning-container shrink-0">{{ $tahapName }}</span>
                             </div>
-                            <p class="text-[11px] text-slate-600 truncate mt-0.5">{{ $docTitle }}</p>
+                            <p class="text-xs text-md-on-surface-variant truncate mt-0.5">{{ $docTitle }}</p>
                         </div>
-                        <span class="text-xs font-semibold text-[#1E60D5] shrink-0">Buka &amp; TTD &rarr;</span>
+                        <span class="text-xs font-semibold text-md-primary shrink-0 whitespace-nowrap">Buka &amp; TTD &rarr;</span>
                     </a>
                 @endforeach
             </div>
-        </div>
+        </section>
     @endif
 
-    {{-- Grid Utama: Info & Foto | TTD Digital 1:1 | Ubah Password --}}
-    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+    {{-- Grid Utama: Info & Foto | TTD Digital 354x236 | Ubah Password --}}
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
         {{-- KOLOM 1: Foto Profil & Identitas Akun --}}
-        <div class="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-2xs space-y-5 flex flex-col justify-between">
+        <section class="bg-md-surface-container-lowest rounded-2xl border border-md-outline-variant p-5 sm:p-6 space-y-5 flex flex-col justify-between">
             <div class="space-y-4">
-                <div class="pb-3 border-b border-slate-100">
-                    <h2 class="text-xs font-bold text-slate-700 uppercase tracking-wider">Foto Profil &amp; Identitas</h2>
-                    <p class="text-[11px] text-slate-400 mt-0.5">Unggah gambar foto profil berasio persegi (1:1).</p>
+                <div class="pb-3 border-b border-md-outline-variant/70">
+                    <h2 class="text-sm font-semibold text-md-primary">Foto Profil &amp; Identitas</h2>
+                    <p class="text-xs text-md-on-surface-variant mt-0.5">Unggah gambar foto profil berasio persegi (1:1).</p>
                 </div>
 
                 {{-- Preview Foto --}}
                 <div class="flex items-center gap-4">
-                    <div class="w-20 h-20 rounded-2xl bg-[#0F2F57] text-white flex items-center justify-center overflow-hidden border border-slate-200 shrink-0 shadow-xs">
+                    <div class="w-20 h-20 rounded-2xl bg-md-primary text-md-on-primary flex items-center justify-center overflow-hidden border border-md-outline-variant shrink-0">
                         @if ($avatarUpload)
                             <img src="{{ $avatarUpload->temporaryUrl() }}" alt="Pratinjau foto baru" class="w-full h-full object-cover">
                         @elseif ($user->avatarUrl())
@@ -102,40 +108,40 @@
                     </div>
 
                     <div class="min-w-0 flex-1 space-y-1">
-                        <p class="text-sm font-bold text-slate-900 truncate">{{ $user->name }}</p>
-                        <p class="text-xs text-slate-500 truncate">{{ $user->jabatan ?: ucfirst($user->role) }}</p>
-                        <p class="text-[11px] font-mono text-slate-400 truncate">{{ '@' . $user->username }}</p>
+                        <p class="text-sm font-bold text-md-on-surface truncate">{{ $user->name }}</p>
+                        <p class="text-xs text-md-on-surface-variant truncate">{{ $user->jabatan ?: ucfirst($user->role) }}</p>
+                        <p class="text-[11px] font-mono text-md-on-surface-variant truncate">{{ '@' . $user->username }}</p>
                         @if ($user->is_petugas_input)
-                            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                            <span class="inline-flex items-center px-2 py-0.5 rounded-sm text-[10px] font-semibold bg-md-tertiary-container text-md-on-tertiary-container">
                                 Petugas TU / Input Keuangan
                             </span>
                         @endif
                     </div>
                 </div>
 
-                {{-- Detail Kepegawaian (Read-Only) --}}
-                <div class="rounded-xl bg-slate-50 border border-slate-200 p-3.5 space-y-2 text-xs">
-                    <div class="flex justify-between gap-2">
-                        <span class="text-slate-400">Email</span>
-                        <span class="font-medium text-slate-700 text-right truncate">{{ $user->email }}</span>
+                {{-- Detail Kepegawaian (Read-Only, hairline divided, zero nested box) --}}
+                <dl class="divide-y divide-md-outline-variant/60 border-y border-md-outline-variant/60 text-xs">
+                    <div class="py-2 flex justify-between gap-3">
+                        <dt class="text-md-on-surface-variant shrink-0">Email</dt>
+                        <dd class="font-medium text-md-on-surface text-right truncate">{{ $user->email }}</dd>
                     </div>
-                    <div class="flex justify-between gap-2">
-                        <span class="text-slate-400">Unit / Divisi</span>
-                        <span class="font-medium text-slate-700 text-right truncate">{{ $user->unit?->nama_lengkap ?? '-' }}</span>
+                    <div class="py-2 flex justify-between gap-3">
+                        <dt class="text-md-on-surface-variant shrink-0">Unit / Divisi</dt>
+                        <dd class="font-medium text-md-on-surface text-right truncate">{{ $user->unit?->nama_lengkap ?? '-' }}</dd>
                     </div>
-                    <div class="flex justify-between gap-2">
-                        <span class="text-slate-400">Leveling</span>
-                        <span class="font-medium text-slate-700 text-right truncate">{{ $user->leveling?->nama ?? '-' }}</span>
+                    <div class="py-2 flex justify-between gap-3">
+                        <dt class="text-md-on-surface-variant shrink-0">Leveling</dt>
+                        <dd class="font-medium text-md-on-surface text-right truncate">{{ $user->leveling?->nama ?? '-' }}</dd>
                     </div>
-                    <div class="flex justify-between gap-2">
-                        <span class="text-slate-400">Atasan Langsung</span>
-                        <span class="font-medium text-slate-700 text-right truncate">{{ $user->atasan?->name ?? '-' }}</span>
+                    <div class="py-2 flex justify-between gap-3">
+                        <dt class="text-md-on-surface-variant shrink-0">Atasan Langsung</dt>
+                        <dd class="font-medium text-md-on-surface text-right truncate">{{ $user->atasan?->name ?? '-' }}</dd>
                     </div>
-                </div>
+                </dl>
 
                 {{-- Upload Input Foto --}}
                 <div class="space-y-2">
-                    <label for="avatar-file-input" class="block text-xs font-semibold text-slate-700">
+                    <label for="avatar-file-input" class="block text-xs font-medium text-md-on-surface-variant">
                         Pilih Foto Profil Baru (PNG/JPG/WEBP, rasio 1:1)
                     </label>
                     <input
@@ -143,29 +149,29 @@
                         type="file"
                         accept="image/png,image/jpeg,image/webp"
                         @change="handleFileSelect($event, 'avatarUpload', 'Foto Profil')"
-                        class="block w-full text-xs text-slate-600 file:mr-3 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-xs file:font-semibold file:bg-slate-100 file:text-slate-700 hover:file:bg-slate-200 cursor-pointer"
+                        class="hallmark-field block w-full rounded-xl p-1.5 text-xs text-md-on-surface bg-md-surface-container-lowest file:mr-3 file:py-2 file:px-3.5 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-md-surface-container file:text-md-on-surface hover:file:bg-md-primary-container hover:file:text-md-on-primary-container cursor-pointer"
                     />
-                    <div wire:loading wire:target="avatarUpload" class="text-[11px] text-blue-600 font-medium">
+                    <div wire:loading.block wire:target="avatarUpload" role="status" class="text-xs text-md-primary font-medium">
                         Mengunggah pratinjau foto...
                     </div>
                     @if ($avatarUpload && ! $errors->has('avatarUpload'))
-                        <p class="text-[11px] text-emerald-700 font-medium">
+                        <p class="text-xs text-md-tertiary font-medium">
                             Gambar siap disimpan (rasio 1:1 terverifikasi). Klik Simpan Foto di bawah.
                         </p>
                     @endif
                     @error('avatarUpload')
-                        <p class="text-xs text-red-600">{{ $message }}</p>
+                        <p role="alert" class="text-xs text-md-error font-medium">{{ $message }}</p>
                     @enderror
                 </div>
             </div>
 
-            <div class="pt-3 border-t border-slate-100 flex items-center justify-between gap-2">
+            <div class="pt-3 border-t border-md-outline-variant/70 flex items-center justify-between gap-2">
                 @if ($user->avatar_path)
                     <button
                         type="button"
                         wire:click="deleteAvatar"
                         wire:confirm="Hapus foto profil saat ini?"
-                        class="min-h-[40px] px-3.5 py-2 rounded-full border border-red-200 text-xs font-semibold text-red-700 hover:bg-red-50 transition-colors cursor-pointer"
+                        class="hallmark-control min-h-[44px] px-3.5 py-2 rounded-xl border border-md-error text-xs font-semibold text-md-error hover:bg-md-error-container hover:text-md-on-error-container transition-colors cursor-pointer"
                     >
                         Hapus Foto
                     </button>
@@ -178,22 +184,22 @@
                     wire:click="saveAvatar"
                     wire:loading.attr="disabled"
                     @disabled(! $avatarUpload)
-                    class="min-h-[40px] px-5 py-2 rounded-full bg-[#0F2F57] hover:bg-[#1E60D5] text-white text-xs font-semibold transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                    class="hallmark-control min-h-[44px] px-5 py-2 rounded-full bg-md-primary hover:bg-md-primary-hover text-md-on-primary text-xs font-semibold transition-colors cursor-pointer"
                 >
                     Simpan Foto
                 </button>
             </div>
-        </div>
+        </section>
 
         {{-- KOLOM 2: Tanda Tangan Digital (Wajib 354 x 236 px) --}}
-        <div class="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-2xs space-y-5 flex flex-col justify-between">
+        <section class="bg-md-surface-container-lowest rounded-2xl border border-md-outline-variant p-5 sm:p-6 space-y-5 flex flex-col justify-between">
             <div class="space-y-4">
-                <div class="pb-3 border-b border-slate-100 flex items-start justify-between gap-2">
+                <div class="pb-3 border-b border-md-outline-variant/70 flex items-start justify-between gap-2">
                     <div>
-                        <h2 class="text-xs font-bold text-slate-700 uppercase tracking-wider">Tanda Tangan Digital</h2>
-                        <p class="text-[11px] text-slate-400 mt-0.5">Digunakan otomatis pada cetak PDF Permohonan, PPD &amp; Laporan.</p>
+                        <h2 class="text-sm font-semibold text-md-primary">Tanda Tangan Digital</h2>
+                        <p class="text-xs text-md-on-surface-variant mt-0.5">Digunakan otomatis pada cetak PDF Permohonan, PPD &amp; Laporan.</p>
                     </div>
-                    <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 text-blue-800 border border-blue-200 shrink-0">
+                    <span class="px-2 py-0.5 rounded-sm text-[10px] font-mono font-semibold bg-md-primary-container text-md-on-primary-container shrink-0">
                         Wajib 354&times;236 px
                     </span>
                 </div>
@@ -201,72 +207,171 @@
                 {{-- Kotak Pratinjau 354 x 236 px (Rasio 3:2) --}}
                 <div class="flex flex-col items-center">
                     <div
-                        class="w-full max-w-[300px] aspect-[3/2] rounded-2xl border-2 border-dashed border-slate-300 flex items-center justify-center overflow-hidden p-2.5"
-                        style="background-image: linear-gradient(45deg, #f8fafc 25%, transparent 25%), linear-gradient(-45deg, #f8fafc 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #f8fafc 75%), linear-gradient(-45deg, transparent 75%, #f8fafc 75%); background-size: 16px 16px; background-position: 0 0, 0 8px, 8px -8px, -8px 0; background-color: #ffffff;"
+                        class="w-full max-w-[300px] aspect-[3/2] rounded-xl border-2 border-dashed border-md-outline-variant flex items-center justify-center overflow-hidden p-2.5"
+                        style="background-image: linear-gradient(45deg, var(--color-md-surface) 25%, transparent 25%), linear-gradient(-45deg, var(--color-md-surface) 25%, transparent 25%), linear-gradient(45deg, transparent 75%, var(--color-md-surface) 75%), linear-gradient(-45deg, transparent 75%, var(--color-md-surface) 75%); background-size: 16px 16px; background-position: 0 0, 0 8px, 8px -8px, -8px 0; background-color: var(--color-md-surface-container-lowest);"
                     >
                         @if ($user->signatureUrl())
                             <img src="{{ $user->signatureUrl() }}" alt="Tanda tangan digital {{ $user->name }}" class="w-full h-full object-contain">
                         @else
                             <div class="text-center px-3 space-y-1.5">
-                                <svg class="w-8 h-8 mx-auto text-slate-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <svg aria-hidden="true" class="w-8 h-8 mx-auto text-md-outline-variant" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
                                 </svg>
-                                <span class="text-[11px] font-medium text-slate-400 block">Belum ada tanda tangan digital</span>
+                                <span class="text-xs font-medium text-md-on-surface-variant block">Belum ada tanda tangan digital</span>
                             </div>
                         @endif
                     </div>
-                    <p class="text-[11px] text-slate-500 mt-2 text-center leading-relaxed">
-                        Gambar <strong>354 &times; 236 px</strong> langsung disimpan. Untuk ukuran lain, sesuaikan gambar lalu pilih <strong>Pangkas &amp; Simpan</strong>.
+                    <p class="text-[11px] text-md-on-surface-variant mt-2 text-center leading-relaxed">
+                        Gambar <strong class="text-md-on-surface">354 &times; 236 px</strong> langsung disimpan. Untuk ukuran lain, sesuaikan gambar lalu pilih <strong class="text-md-on-surface">Pangkas &amp; Simpan</strong>.
                     </p>
                 </div>
 
-                {{-- Upload TTD Digital --}}
-                <div class="space-y-2">
-                    <label for="signature-file-input" class="block text-xs font-semibold text-slate-700">
-                        Unggah Gambar Tanda Tangan (PNG/JPG/WEBP, 354&times;236 px)
-                    </label>
-                    <input
-                        id="signature-file-input"
-                        type="file"
-                        accept="image/png,image/jpeg,image/webp"
-                        @change="handleFileSelect($event, 'signatureUpload', 'Tanda Tangan Digital')"
-                        :disabled="isApplying || cropModalOpen"
-                        class="block w-full text-xs text-slate-600 file:mr-3 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-xs file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100 cursor-pointer"
-                    />
-                    <p x-cloak x-show="isApplying && !cropModalOpen" role="status" class="text-[11px] text-blue-600 font-medium">
-                        Menyimpan tanda tangan...
-                    </p>
+                {{-- Tab & Input TTD Digital: Gambar Langsung vs Unggah Berkas --}}
+                <div x-data="signatureDrawPad($wire)" class="space-y-3">
+                    <div class="inline-flex rounded-xl bg-md-surface-container-low p-1 text-xs font-medium" role="tablist" aria-label="Metode tanda tangan digital">
+                        <button
+                            type="button"
+                            @click="mode = 'draw'"
+                            role="tab"
+                            :aria-selected="mode === 'draw' ? 'true' : 'false'"
+                            class="hallmark-control min-h-[44px] sm:min-h-[36px] px-3.5 py-1.5 rounded-lg transition-colors cursor-pointer"
+                            :class="mode === 'draw' ? 'bg-md-surface-container-lowest text-md-primary font-semibold shadow-2xs' : 'text-md-on-surface-variant hover:text-md-on-surface'"
+                        >
+                            Gambar Langsung
+                        </button>
+                        <button
+                            type="button"
+                            @click="mode = 'upload'"
+                            role="tab"
+                            :aria-selected="mode === 'upload' ? 'true' : 'false'"
+                            class="hallmark-control min-h-[44px] sm:min-h-[36px] px-3.5 py-1.5 rounded-lg transition-colors cursor-pointer"
+                            :class="mode === 'upload' ? 'bg-md-surface-container-lowest text-md-primary font-semibold shadow-2xs' : 'text-md-on-surface-variant hover:text-md-on-surface'"
+                        >
+                            Unggah Berkas
+                        </button>
+                    </div>
+
+                    {{-- Panel Gambar Langsung (Canvas HiDPI -> Ekspor 354 x 236 px) --}}
+                    <div x-show="mode === 'draw'" class="space-y-2.5">
+                        <div class="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                            <div class="flex items-center gap-1.5">
+                                <span class="text-md-on-surface-variant font-medium">Tinta:</span>
+                                <button
+                                    type="button"
+                                    @click="penColor = '#0F172A'"
+                                    class="hallmark-control px-2.5 py-1 rounded-lg border cursor-pointer transition-colors"
+                                    :class="penColor === '#0F172A' ? 'border-md-primary bg-md-on-surface text-md-on-primary font-semibold' : 'border-md-outline-variant bg-md-surface-container-lowest text-md-on-surface-variant'"
+                                >
+                                    Hitam
+                                </button>
+                                <button
+                                    type="button"
+                                    @click="penColor = '#0F2F57'"
+                                    class="hallmark-control px-2.5 py-1 rounded-lg border cursor-pointer transition-colors"
+                                    :class="penColor === '#0F2F57' ? 'border-md-primary bg-md-primary text-md-on-primary font-semibold' : 'border-md-outline-variant bg-md-surface-container-lowest text-md-on-surface-variant'"
+                                >
+                                    Biru Tua
+                                </button>
+                            </div>
+                            <div class="flex items-center gap-1">
+                                <span class="text-md-on-surface-variant font-medium">Tebal:</span>
+                                <button type="button" @click="lineWidth = 3" class="hallmark-control px-2 py-1 rounded-lg border cursor-pointer transition-colors" :class="lineWidth === 3 ? 'border-md-primary bg-md-primary-container text-md-on-primary-container font-semibold' : 'border-md-outline-variant bg-md-surface-container-lowest text-md-on-surface-variant'">Halus</button>
+                                <button type="button" @click="lineWidth = 5" class="hallmark-control px-2 py-1 rounded-lg border cursor-pointer transition-colors" :class="lineWidth === 5 ? 'border-md-primary bg-md-primary-container text-md-on-primary-container font-semibold' : 'border-md-outline-variant bg-md-surface-container-lowest text-md-on-surface-variant'">Normal</button>
+                                <button type="button" @click="lineWidth = 8" class="hallmark-control px-2 py-1 rounded-lg border cursor-pointer transition-colors" :class="lineWidth === 8 ? 'border-md-primary bg-md-primary-container text-md-on-primary-container font-semibold' : 'border-md-outline-variant bg-md-surface-container-lowest text-md-on-surface-variant'">Tebal</button>
+                            </div>
+                        </div>
+
+                        <div class="flex flex-col items-center">
+                            <div class="relative w-full max-w-[354px] rounded-xl border border-md-outline bg-md-surface-container-lowest overflow-hidden">
+                                <canvas
+                                    x-ref="padCanvas"
+                                    width="708"
+                                    height="472"
+                                    @pointerdown="startStroke($event)"
+                                    @pointermove="moveStroke($event)"
+                                    @pointerup="endStroke($event)"
+                                    @pointercancel="endStroke($event)"
+                                    class="block w-full aspect-[3/2] touch-none cursor-crosshair"
+                                ></canvas>
+                                <span
+                                    x-show="!hasStroke"
+                                    class="pointer-events-none absolute inset-0 flex items-center justify-center px-3 text-center text-[11px] font-medium text-md-on-surface-variant"
+                                >
+                                    Tanda tangan di area ini (otomatis 354 &times; 236 px transparan)
+                                </span>
+                            </div>
+                        </div>
+
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <button
+                                type="button"
+                                @click="clearPad()"
+                                :disabled="!hasStroke || savingPad"
+                                class="hallmark-control min-h-[44px] px-3.5 py-2 rounded-xl border border-md-outline bg-md-surface-container-lowest text-xs font-semibold text-md-on-surface hover:bg-md-surface-container-low transition-colors cursor-pointer"
+                            >
+                                Bersihkan
+                            </button>
+                            <button
+                                type="button"
+                                @click="savePad()"
+                                :disabled="!hasStroke || savingPad"
+                                class="hallmark-control min-h-[44px] px-5 py-2 rounded-full bg-md-primary hover:bg-md-primary-hover text-md-on-primary text-xs font-semibold transition-colors cursor-pointer"
+                            >
+                                <span x-show="!savingPad">Simpan TTD Canvas</span>
+                                <span x-show="savingPad">Menyimpan...</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    {{-- Panel Upload Berkas (tetap tersedia untuk file PNG/JPG/WEBP) --}}
+                    <div x-show="mode === 'upload'" x-cloak class="space-y-2">
+                        <label for="signature-file-input" class="block text-xs font-medium text-md-on-surface-variant">
+                            Unggah Gambar Tanda Tangan (PNG/JPG/WEBP, 354&times;236 px)
+                        </label>
+                        <input
+                            id="signature-file-input"
+                            type="file"
+                            accept="image/png,image/jpeg,image/webp"
+                            @change="handleFileSelect($event, 'signatureUpload', 'Tanda Tangan Digital')"
+                            :disabled="isApplying || cropModalOpen"
+                            class="hallmark-field block w-full rounded-xl p-1.5 text-xs text-md-on-surface bg-md-surface-container-lowest file:mr-3 file:py-2 file:px-3.5 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-md-primary-container file:text-md-on-primary-container hover:file:bg-md-secondary-container cursor-pointer"
+                        />
+                        <p x-cloak x-show="isApplying && !cropModalOpen" role="status" class="text-xs text-md-primary font-medium">
+                            Menyimpan tanda tangan...
+                        </p>
+                    </div>
+
                     @error('signatureUpload')
-                        <p role="alert" class="text-xs text-red-600">{{ $message }}</p>
+                        <p role="alert" class="text-xs text-md-error font-medium">{{ $message }}</p>
                     @enderror
                 </div>
             </div>
 
             @if ($user->signature_path)
-                <div class="pt-3 border-t border-slate-100">
+                <div class="pt-3 border-t border-md-outline-variant/70">
                     <button
                         type="button"
                         wire:click="deleteSignature"
                         wire:confirm="Hapus tanda tangan digital Anda?"
                         :disabled="isApplying || cropModalOpen"
-                        class="min-h-[40px] px-3.5 py-2 rounded-full border border-red-200 text-xs font-semibold text-red-700 hover:bg-red-50 transition-colors cursor-pointer"
+                        class="hallmark-control min-h-[44px] px-3.5 py-2 rounded-xl border border-md-error text-xs font-semibold text-md-error hover:bg-md-error-container hover:text-md-on-error-container transition-colors cursor-pointer"
                     >
                         Hapus TTD
                     </button>
                 </div>
             @endif
-        </div>
+        </section>
 
         {{-- KOLOM 3: Ubah Kata Sandi --}}
-        <form wire:submit="updatePassword" class="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-2xs space-y-5 flex flex-col justify-between">
+        <form wire:submit="updatePassword" class="bg-md-surface-container-lowest rounded-2xl border border-md-outline-variant p-5 sm:p-6 space-y-5 flex flex-col justify-between">
             <div class="space-y-4">
-                <div class="pb-3 border-b border-slate-100">
-                    <h2 class="text-xs font-bold text-slate-700 uppercase tracking-wider">Ubah Kata Sandi</h2>
-                    <p class="text-[11px] text-slate-400 mt-0.5">Perbarui kata sandi akun SIGMA Anda secara berkala.</p>
+                <div class="pb-3 border-b border-md-outline-variant/70">
+                    <h2 class="text-sm font-semibold text-md-primary">Ubah Kata Sandi</h2>
+                    <p class="text-xs text-md-on-surface-variant mt-0.5">Perbarui kata sandi akun SIGMA Anda secara berkala.</p>
                 </div>
 
                 <div>
-                    <label for="currentPassword" class="block text-xs font-semibold text-slate-700 mb-1">
+                    <label for="currentPassword" class="block text-xs font-medium text-md-on-surface-variant mb-1">
                         Kata Sandi Saat Ini *
                     </label>
                     <input
@@ -275,15 +380,16 @@
                         wire:model="currentPassword"
                         autocomplete="current-password"
                         placeholder="Masukkan kata sandi saat ini"
-                        class="w-full min-h-[44px] rounded-xl border border-slate-300 text-xs px-3 py-2 text-slate-800 focus:border-[#1E60D5] focus:outline-hidden @error('currentPassword') border-red-500 @enderror"
+                        @error('currentPassword') aria-invalid="true" @enderror
+                        class="hallmark-field w-full min-h-[44px] rounded-xl text-xs px-3 py-2 text-md-on-surface bg-md-surface-container-lowest"
                     />
                     @error('currentPassword')
-                        <p class="text-xs text-red-600 mt-1">{{ $message }}</p>
+                        <p role="alert" class="text-xs text-md-error mt-1 font-medium">{{ $message }}</p>
                     @enderror
                 </div>
 
                 <div>
-                    <label for="newPassword" class="block text-xs font-semibold text-slate-700 mb-1">
+                    <label for="newPassword" class="block text-xs font-medium text-md-on-surface-variant mb-1">
                         Kata Sandi Baru * (Minimal 8 karakter)
                     </label>
                     <input
@@ -292,15 +398,16 @@
                         wire:model="newPassword"
                         autocomplete="new-password"
                         placeholder="Minimal 8 karakter"
-                        class="w-full min-h-[44px] rounded-xl border border-slate-300 text-xs px-3 py-2 text-slate-800 focus:border-[#1E60D5] focus:outline-hidden @error('newPassword') border-red-500 @enderror"
+                        @error('newPassword') aria-invalid="true" @enderror
+                        class="hallmark-field w-full min-h-[44px] rounded-xl text-xs px-3 py-2 text-md-on-surface bg-md-surface-container-lowest"
                     />
                     @error('newPassword')
-                        <p class="text-xs text-red-600 mt-1">{{ $message }}</p>
+                        <p role="alert" class="text-xs text-md-error mt-1 font-medium">{{ $message }}</p>
                     @enderror
                 </div>
 
                 <div>
-                    <label for="newPassword_confirmation" class="block text-xs font-semibold text-slate-700 mb-1">
+                    <label for="newPassword_confirmation" class="block text-xs font-medium text-md-on-surface-variant mb-1">
                         Konfirmasi Kata Sandi Baru *
                     </label>
                     <input
@@ -309,16 +416,16 @@
                         wire:model="newPassword_confirmation"
                         autocomplete="new-password"
                         placeholder="Ulangi kata sandi baru"
-                        class="w-full min-h-[44px] rounded-xl border border-slate-300 text-xs px-3 py-2 text-slate-800 focus:border-[#1E60D5] focus:outline-hidden"
+                        class="hallmark-field w-full min-h-[44px] rounded-xl text-xs px-3 py-2 text-md-on-surface bg-md-surface-container-lowest"
                     />
                 </div>
             </div>
 
-            <div class="pt-3 border-t border-slate-100 flex justify-end">
+            <div class="pt-3 border-t border-md-outline-variant/70 flex justify-end">
                 <button
                     type="submit"
                     wire:loading.attr="disabled"
-                    class="min-h-[40px] px-5 py-2 rounded-full bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold transition-colors cursor-pointer"
+                    class="hallmark-control min-h-[44px] px-5 py-2 rounded-full bg-md-primary hover:bg-md-primary-hover text-md-on-primary text-xs font-semibold transition-colors cursor-pointer"
                 >
                     Perbarui Kata Sandi
                 </button>
@@ -326,15 +433,16 @@
         </form>
     </div>
 
-    <form wire:submit="updateEmail" class="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-2xs space-y-4">
-        <div class="pb-3 border-b border-slate-100">
-            <h2 class="text-xs font-bold text-slate-700 uppercase tracking-wider">Email Akun</h2>
-            <p class="text-xs text-slate-500 mt-0.5">Email ini bisa digunakan untuk masuk ke akun Anda.</p>
+    {{-- Form Email Akun --}}
+    <form wire:submit="updateEmail" class="bg-md-surface-container-lowest rounded-2xl border border-md-outline-variant p-5 sm:p-6 space-y-4">
+        <div class="pb-3 border-b border-md-outline-variant/70">
+            <h2 class="text-sm font-semibold text-md-primary">Email Akun</h2>
+            <p class="text-xs text-md-on-surface-variant mt-0.5">Email ini bisa digunakan untuk masuk ke akun Anda.</p>
         </div>
 
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 max-w-xl">
             <div class="space-y-1">
-                <label for="profile-email" class="block text-xs font-semibold text-slate-700">Alamat email</label>
+                <label for="profile-email" class="block text-xs font-medium text-md-on-surface-variant">Alamat email</label>
                 <input
                     id="profile-email"
                     type="email"
@@ -342,14 +450,14 @@
                     autocomplete="email"
                     required
                     @error('email') aria-invalid="true" aria-describedby="profile-email-error" @enderror
-                    class="w-full min-h-[44px] rounded-xl border border-slate-300 text-xs px-3 py-2 text-slate-800 focus:border-[#1E60D5] focus:outline-hidden"
+                    class="hallmark-field w-full min-h-[44px] rounded-xl text-xs px-3 py-2 text-md-on-surface bg-md-surface-container-lowest"
                 />
                 @error('email')
-                    <p id="profile-email-error" role="alert" class="text-xs text-red-600">{{ $message }}</p>
+                    <p id="profile-email-error" role="alert" class="text-xs text-md-error font-medium">{{ $message }}</p>
                 @enderror
             </div>
             <div class="space-y-1">
-                <label for="profile-email-password" class="block text-xs font-semibold text-slate-700">Kata sandi saat ini</label>
+                <label for="profile-email-password" class="block text-xs font-medium text-md-on-surface-variant">Kata sandi saat ini</label>
                 <input
                     id="profile-email-password"
                     type="password"
@@ -357,22 +465,26 @@
                     autocomplete="current-password"
                     required
                     @error('emailPassword') aria-invalid="true" aria-describedby="profile-email-password-error" @enderror
-                    class="w-full min-h-[44px] rounded-xl border border-slate-300 text-xs px-3 py-2 text-slate-800 focus:border-[#1E60D5] focus:outline-hidden"
+                    class="hallmark-field w-full min-h-[44px] rounded-xl text-xs px-3 py-2 text-md-on-surface bg-md-surface-container-lowest"
                 />
                 @error('emailPassword')
-                    <p id="profile-email-password-error" role="alert" class="text-xs text-red-600">{{ $message }}</p>
+                    <p id="profile-email-password-error" role="alert" class="text-xs text-md-error font-medium">{{ $message }}</p>
                 @enderror
             </div>
         </div>
 
-        <button type="submit" wire:loading.attr="disabled" wire:target="updateEmail"
-            class="min-h-[40px] px-5 py-2 rounded-full bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50">
+        <button
+            type="submit"
+            wire:loading.attr="disabled"
+            wire:target="updateEmail"
+            class="hallmark-control min-h-[44px] px-5 py-2 rounded-full bg-md-primary hover:bg-md-primary-hover text-md-on-primary text-xs font-semibold transition-colors cursor-pointer"
+        >
             Simpan Email
         </button>
     </form>
 
     {{-- Kartu Pengaturan Notifikasi Browser & Pengingat Background --}}
-    <div
+    <section
         x-data="{
             push: window.SigmaPush ? window.SigmaPush.getState() : {
                 initialized: false,
@@ -388,52 +500,45 @@
         }"
         x-init="if (window.SigmaPush) { push = window.SigmaPush.getState(); }"
         @sigma-push-state.window="push = $event.detail"
-        class="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-2xs space-y-4"
+        class="bg-md-surface-container-lowest rounded-2xl border border-md-outline-variant p-5 sm:p-6 space-y-4"
     >
-        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-3 border-b border-slate-100">
-            <div class="flex items-start gap-3">
-                <span class="w-10 h-10 rounded-xl bg-blue-50 text-[#1E60D5] flex items-center justify-center shrink-0">
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
-                    </svg>
-                </span>
-                <div>
-                    <h2 class="text-xs font-bold text-slate-700 uppercase tracking-wider">Notifikasi Browser &amp; Pengingat Background</h2>
-                    <p class="text-[11px] text-slate-500 mt-0.5">
-                        Terima pengingat permohonan dana, verifikasi keuangan, laporan, dan tanda tangan digital langsung di perangkat Anda meskipun situs SIGMA sedang tidak dibuka.
-                    </p>
-                </div>
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-3 border-b border-md-outline-variant/70">
+            <div>
+                <h2 class="text-sm font-semibold text-md-primary">Notifikasi Browser &amp; Pengingat Background</h2>
+                <p class="text-xs text-md-on-surface-variant mt-0.5 leading-relaxed">
+                    Terima pengingat permohonan dana, verifikasi keuangan, laporan, dan tanda tangan digital langsung di perangkat Anda meskipun situs SIGMA sedang tidak dibuka.
+                </p>
             </div>
 
             <div class="shrink-0">
                 <template x-if="!push.supported">
-                    <span class="inline-flex items-center px-3 py-1 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-600 border border-slate-200">
+                    <span class="inline-flex items-center px-2.5 py-1 rounded-md text-xs font-medium bg-md-surface-container text-md-on-surface-variant">
                         Browser Tidak Mendukung
                     </span>
                 </template>
                 <template x-if="push.supported && !push.secureContext">
-                    <span class="inline-flex items-center px-3 py-1 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-200">
+                    <span class="inline-flex items-center px-2.5 py-1 rounded-md text-xs font-semibold bg-md-warning-container text-md-on-warning-container">
                         Memerlukan HTTPS / Localhost
                     </span>
                 </template>
                 <template x-if="push.supported && push.secureContext && !push.serverEnabled">
-                    <span class="inline-flex items-center px-3 py-1 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-600 border border-slate-200">
+                    <span class="inline-flex items-center px-2.5 py-1 rounded-md text-xs font-medium bg-md-surface-container text-md-on-surface-variant">
                         Dinonaktifkan Administrator
                     </span>
                 </template>
                 <template x-if="push.supported && push.secureContext && push.serverEnabled && push.permission === 'denied'">
-                    <span class="inline-flex items-center px-3 py-1 rounded-full text-[11px] font-semibold bg-rose-50 text-rose-700 border border-rose-200">
+                    <span class="inline-flex items-center px-2.5 py-1 rounded-md text-xs font-semibold bg-md-error-container text-md-on-error-container">
                         Izin Diblokir Browser
                     </span>
                 </template>
                 <template x-if="push.supported && push.secureContext && push.serverEnabled && push.permission !== 'denied' && push.subscribed">
-                    <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                        <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+                    <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-semibold bg-md-tertiary-container text-md-on-tertiary-container">
+                        <span aria-hidden="true" class="w-2 h-2 rounded-full bg-md-tertiary"></span>
                         <span>Aktif (<span x-text="push.subscriptionCount"></span> perangkat)</span>
                     </span>
                 </template>
                 <template x-if="push.supported && push.secureContext && push.serverEnabled && push.permission !== 'denied' && !push.subscribed">
-                    <span class="inline-flex items-center px-3 py-1 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-200">
+                    <span class="inline-flex items-center px-2.5 py-1 rounded-md text-xs font-semibold bg-md-warning-container text-md-on-warning-container">
                         Belum Diaktifkan
                     </span>
                 </template>
@@ -441,24 +546,24 @@
         </div>
 
         <template x-if="push.supported && !push.secureContext">
-            <div class="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900">
+            <div class="p-3.5 rounded-xl bg-md-warning-container text-xs text-md-on-warning-container leading-relaxed">
                 Web Push Notification hanya dapat diaktifkan pada koneksi aman <strong>HTTPS</strong> atau <strong>localhost</strong>. Hubungi administrator server untuk mengaktifkan SSL/HTTPS agar pengingat background berjalan.
             </div>
         </template>
 
         <template x-if="push.supported && push.secureContext && push.permission === 'denied'">
-            <div class="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-900">
+            <div class="p-3.5 rounded-xl bg-md-error-container text-xs text-md-on-error-container leading-relaxed">
                 Izin notifikasi saat ini diblokir oleh browser Anda. Klik ikon <strong>Gembok / Pengaturan Situs</strong> di bilah alamat browser, ubah <strong>Notifikasi</strong> menjadi <strong>Izinkan (Allow)</strong>, lalu muat ulang halaman.
             </div>
         </template>
 
         <div class="flex flex-wrap items-center justify-between gap-3">
-            <p class="text-xs text-slate-600">
+            <p class="text-xs text-md-on-surface-variant">
                 <template x-if="push.subscribed">
                     <span>Perangkat ini terdaftar dan siap menerima pengingat background secara otomatis.</span>
                 </template>
                 <template x-if="!push.subscribed && push.subscriptionCount > 0">
-                    <span>Perangkat ini belum aktif (ada <strong x-text="push.subscriptionCount"></strong> perangkat lain yang terdaftar). Aktifkan di sini jika ingin menerima notifikasi di perangkat ini.</span>
+                    <span>Perangkat ini belum aktif (ada <strong class="text-md-on-surface" x-text="push.subscriptionCount"></strong> perangkat lain yang terdaftar). Aktifkan di sini jika ingin menerima notifikasi di perangkat ini.</span>
                 </template>
                 <template x-if="!push.subscribed && push.subscriptionCount === 0">
                     <span>Aktifkan izin notifikasi browser agar Anda tidak melewatkan antrean persetujuan atau verifikasi.</span>
@@ -471,7 +576,7 @@
                         type="button"
                         @click="window.SigmaPush?.enable()"
                         :disabled="push.busy"
-                        class="min-h-[40px] px-5 py-2 rounded-full bg-[#1E60D5] hover:bg-[#0F2F57] text-white text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
+                        class="hallmark-control min-h-[44px] px-5 py-2 rounded-full bg-md-primary hover:bg-md-primary-hover text-md-on-primary text-xs font-semibold transition-colors cursor-pointer"
                     >
                         Aktifkan Notifikasi
                     </button>
@@ -482,7 +587,7 @@
                         type="button"
                         @click="window.SigmaPush?.disable()"
                         :disabled="push.busy"
-                        class="min-h-[40px] px-4 py-2 rounded-full border border-slate-300 hover:bg-slate-50 text-slate-700 text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
+                        class="hallmark-control min-h-[44px] px-4 py-2 rounded-xl border border-md-outline bg-md-surface-container-lowest hover:bg-md-surface-container-low text-md-on-surface text-xs font-semibold transition-colors cursor-pointer"
                     >
                         Nonaktifkan di Perangkat Ini
                     </button>
@@ -492,45 +597,45 @@
                     type="button"
                     @click="window.SigmaPush?.sendTest()"
                     :disabled="push.busy || !push.supported || !push.secureContext || push.permission === 'denied' || !push.subscribed"
-                    class="min-h-[40px] px-5 py-2 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                    class="hallmark-control min-h-[44px] px-4 py-2 rounded-xl bg-md-tertiary-container hover:bg-md-tertiary text-md-on-tertiary-container hover:text-md-on-tertiary text-xs font-semibold transition-colors cursor-pointer"
                 >
                     Kirim Tes Notifikasi
                 </button>
             </div>
         </div>
-    </div>
+    </section>
 
     {{-- Modal Pangkas Gambar Otomatis (1:1 untuk Foto Profil, 354 x 236 px untuk Tanda Tangan) --}}
     <div
         x-show="cropModalOpen"
         @keydown.escape="cancelCrop()"
         x-cloak
-        class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4"
+        class="fixed inset-0 z-50 flex items-center justify-center bg-md-scrim p-4"
         role="dialog"
         aria-modal="true"
         aria-label="Pangkas Gambar"
     >
-        <div class="bg-white rounded-2xl max-w-md w-full p-5 sm:p-6 shadow-xl border border-slate-200 space-y-4">
-            <div class="flex items-start justify-between gap-3 pb-2 border-b border-slate-100">
+        <div class="bg-md-surface-container-lowest rounded-2xl max-w-md w-full p-5 sm:p-6 shadow-lg border border-md-outline-variant space-y-4">
+            <div class="flex items-start justify-between gap-3 pb-3 border-b border-md-outline-variant/70">
                 <div>
-                    <h3 class="text-sm font-bold text-[#0F2F57]" x-text="cropTitle"></h3>
-                    <p class="text-[11px] text-slate-500 mt-0.5" x-text="cropNotice"></p>
+                    <h3 class="text-sm font-bold text-md-primary" x-text="cropTitle"></h3>
+                    <p class="text-xs text-md-on-surface-variant mt-0.5" x-text="cropNotice"></p>
                 </div>
                 <button
                     type="button"
                     @click="cancelCrop()"
                     :disabled="isApplying"
-                    class="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100"
+                    class="hallmark-control min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-xl text-md-on-surface-variant hover:text-md-on-surface hover:bg-md-surface-container-low cursor-pointer shrink-0"
                     aria-label="Tutup modal pangkas"
                 >
-                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <svg aria-hidden="true" class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
                     </svg>
                 </button>
             </div>
 
             <div class="flex flex-col items-center space-y-3">
-                <div class="relative rounded-2xl overflow-hidden border-2 border-[#1E60D5] shadow-inner select-none touch-none bg-white w-full flex justify-center">
+                <div class="relative rounded-xl overflow-hidden border-2 border-md-primary select-none touch-none bg-md-surface-container-lowest w-full flex justify-center">
                     <canvas
                         x-ref="cropCanvas"
                         width="354"
@@ -542,15 +647,15 @@
                         class="block cursor-grab active:cursor-grabbing"
                     ></canvas>
                 </div>
-                <p class="text-[11px] text-slate-500 text-center">
+                <p class="text-xs text-md-on-surface-variant text-center">
                     Geser gambar di dalam kotak pangkas untuk mengatur posisi, dan atur skala zoom di bawah.
                 </p>
             </div>
 
             <div class="space-y-2">
-                <div class="flex items-center justify-between text-xs text-slate-600 font-medium">
+                <div class="flex items-center justify-between text-xs text-md-on-surface-variant font-medium">
                     <span>Perbesar / Perkecil (Zoom)</span>
-                    <span class="font-mono" x-text="zoom.toFixed(2) + 'x'"></span>
+                    <span class="font-mono text-md-on-surface tabular-nums" x-text="zoom.toFixed(2) + 'x'"></span>
                 </div>
                 <input
                     type="range"
@@ -559,15 +664,15 @@
                     step="0.02"
                     x-model.number="zoom"
                     @input="onZoomChange()"
-                    class="w-full accent-[#1E60D5]"
+                    class="w-full accent-md-primary"
                 />
             </div>
 
-            <div class="flex items-center justify-between gap-2 pt-3 border-t border-slate-100">
+            <div class="flex items-center justify-between gap-2 pt-3 border-t border-md-outline-variant/70 flex-wrap">
                 <button
                     type="button"
                     @click="resetView()"
-                    class="min-h-[40px] px-3.5 py-2 rounded-full border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                    class="hallmark-control min-h-[44px] px-3.5 py-2 rounded-xl border border-md-outline bg-md-surface-container-lowest text-xs font-semibold text-md-on-surface hover:bg-md-surface-container-low cursor-pointer"
                 >
                     Reset Posisi
                 </button>
@@ -576,7 +681,7 @@
                         type="button"
                         @click="cancelCrop()"
                         :disabled="isApplying"
-                        class="min-h-[40px] px-4 py-2 rounded-full border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                        class="hallmark-control min-h-[44px] px-4 py-2 rounded-xl border border-md-outline bg-md-surface-container-lowest text-xs font-semibold text-md-on-surface hover:bg-md-surface-container-low cursor-pointer"
                     >
                         Batal
                     </button>
@@ -584,14 +689,14 @@
                         type="button"
                         @click="applyCrop()"
                         :disabled="isApplying"
-                        class="min-h-[40px] px-5 py-2 rounded-full bg-[#1E60D5] hover:bg-[#0F2F57] text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer disabled:opacity-50"
+                        class="hallmark-control min-h-[44px] px-5 py-2 rounded-full bg-md-primary hover:bg-md-primary-hover text-md-on-primary text-xs font-semibold transition-colors cursor-pointer"
                     >
                         <span x-show="!isApplying" x-text="cropApplyLabel"></span>
                         <span x-show="isApplying" x-text="targetField === 'signatureUpload' ? 'Menyimpan...' : 'Mengunggah...'"></span>
                     </button>
                 </div>
             </div>
-            <p x-show="cropError" x-text="cropError" role="alert" class="text-xs text-red-600"></p>
+            <p x-show="cropError" x-text="cropError" role="alert" class="text-xs text-md-error font-medium"></p>
         </div>
     </div>
 
@@ -903,6 +1008,101 @@
                     this.dragging = false;
                     if (this.targetInputEl) {
                         this.targetInputEl.value = '';
+                    }
+                }
+            };
+        }
+
+        function signatureDrawPad(wire) {
+            return {
+                mode: 'draw',
+                penColor: '#0F172A',
+                lineWidth: 5,
+                drawing: false,
+                hasStroke: false,
+                savingPad: false,
+                lastPoint: null,
+                midPoint: null,
+
+                getPoint(e) {
+                    const canvas = this.$refs.padCanvas;
+                    const rect = canvas.getBoundingClientRect();
+                    return {
+                        x: (e.clientX - rect.left) * (canvas.width / rect.width),
+                        y: (e.clientY - rect.top) * (canvas.height / rect.height),
+                    };
+                },
+
+                startStroke(e) {
+                    const canvas = this.$refs.padCanvas;
+                    if (!canvas) return;
+                    canvas.setPointerCapture?.(e.pointerId);
+                    this.drawing = true;
+                    const pt = this.getPoint(e);
+                    this.lastPoint = pt;
+                    this.midPoint = pt;
+                    const ctx = canvas.getContext('2d');
+                    ctx.fillStyle = this.penColor;
+                    ctx.beginPath();
+                    ctx.arc(pt.x, pt.y, this.lineWidth / 2, 0, Math.PI * 2);
+                    ctx.fill();
+                    this.hasStroke = true;
+                },
+
+                moveStroke(e) {
+                    if (!this.drawing) return;
+                    const canvas = this.$refs.padCanvas;
+                    const ctx = canvas.getContext('2d');
+                    const pt = this.getPoint(e);
+                    const nextMid = {
+                        x: (this.lastPoint.x + pt.x) / 2,
+                        y: (this.lastPoint.y + pt.y) / 2,
+                    };
+                    ctx.strokeStyle = this.penColor;
+                    ctx.lineWidth = this.lineWidth;
+                    ctx.lineCap = 'round';
+                    ctx.lineJoin = 'round';
+                    ctx.beginPath();
+                    ctx.moveTo(this.midPoint.x, this.midPoint.y);
+                    ctx.quadraticCurveTo(this.lastPoint.x, this.lastPoint.y, nextMid.x, nextMid.y);
+                    ctx.stroke();
+                    this.lastPoint = pt;
+                    this.midPoint = nextMid;
+                    this.hasStroke = true;
+                },
+
+                endStroke(e) {
+                    if (!this.drawing) return;
+                    this.drawing = false;
+                    this.$refs.padCanvas?.releasePointerCapture?.(e.pointerId);
+                    this.lastPoint = null;
+                    this.midPoint = null;
+                },
+
+                clearPad() {
+                    const canvas = this.$refs.padCanvas;
+                    if (!canvas) return;
+                    const ctx = canvas.getContext('2d');
+                    ctx.clearRect(0, 0, canvas.width, canvas.height);
+                    this.hasStroke = false;
+                },
+
+                async savePad() {
+                    const canvas = this.$refs.padCanvas;
+                    if (!canvas || !this.hasStroke || this.savingPad) return;
+                    this.savingPad = true;
+                    try {
+                        const exportCanvas = document.createElement('canvas');
+                        exportCanvas.width = 354;
+                        exportCanvas.height = 236;
+                        const ctx = exportCanvas.getContext('2d');
+                        ctx.clearRect(0, 0, 354, 236);
+                        ctx.drawImage(canvas, 0, 0, 354, 236);
+                        const dataUrl = exportCanvas.toDataURL('image/png');
+                        await wire.saveDrawnSignature(dataUrl);
+                        this.clearPad();
+                    } finally {
+                        this.savingPad = false;
                     }
                 }
             };

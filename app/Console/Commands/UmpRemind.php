@@ -47,19 +47,21 @@ class UmpRemind extends Command
 
             $statusTenggat = null;
             $pesan = null;
+            $formattedTempo = $jatuhTempo->format('d/m/Y');
 
             if ($diffDays < 0) {
                 $statusTenggat = 'lewat';
                 $hariLewat = abs($diffDays);
-                $pesan = "Laporan No. PPD {$ump->pencairan?->no_ppd} telah melewati jatuh tempo ({$ump->jatuh_tempo}) sebanyak {$hariLewat} hari.";
+                $pesan = "Laporan No. PPD {$ump->pencairan?->no_ppd} telah melewati jatuh tempo ({$formattedTempo}) sebanyak {$hariLewat} hari.";
             } elseif ($diffDays <= $pengingatHari) {
                 $statusTenggat = 'mendekati';
-                $pesan = "Laporan No. PPD {$ump->pencairan?->no_ppd} mendekati batas waktu jatuh tempo ({$ump->jatuh_tempo}). Sisa {$diffDays} hari.";
+                $pesan = "Laporan No. PPD {$ump->pencairan?->no_ppd} mendekati batas waktu jatuh tempo ({$formattedTempo}). Sisa {$diffDays} hari.";
             }
 
             if ($statusTenggat !== null) {
                 $dedupKey = "ump_tenggat_{$ump->id}_{$statusTenggat}";
                 $payload = [
+                    'judul' => $statusTenggat === 'lewat' ? 'Laporan Melewati Jatuh Tempo' : 'Laporan Mendekati Jatuh Tempo',
                     'no_ppd' => $ump->pencairan?->no_ppd,
                     'ump_id' => $ump->id,
                     'url' => route('ump.detail', $ump->id),
@@ -69,11 +71,11 @@ class UmpRemind extends Command
                 ];
 
                 $recipients = collect();
-                if ($ump->pj) {
+                if ($ump->pj && ($ump->pj->is_active ?? true) !== false) {
                     $recipients->push($ump->pj);
                 }
                 $pengaju = $ump->pencairan?->permohonan?->user;
-                if ($pengaju && (! $ump->pj || $pengaju->id !== $ump->pj->id)) {
+                if ($pengaju && ($pengaju->is_active ?? true) !== false && (! $ump->pj || $pengaju->id !== $ump->pj->id)) {
                     $recipients->push($pengaju);
                 }
 

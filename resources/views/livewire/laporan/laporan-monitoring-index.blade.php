@@ -1,111 +1,149 @@
-<div class="space-y-6 sm:space-y-8">
-    {{-- Header --}}
-    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div>
-            <h1 class="text-xl sm:text-2xl font-bold tracking-tight text-[#0F2F57]">
-                Monitoring Anggaran & Rekap Laporan
+<div class="space-y-5">
+    {{-- 1. Editorial Workbench Header + Inline Financial Ledger Readout --}}
+    <header class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between border-b border-md-outline-variant pb-4">
+        <div class="min-w-0">
+            <h1 class="text-2xl font-bold tracking-tight text-md-primary">
+                Monitoring Anggaran &amp; Rekap Laporan
             </h1>
-            <p class="text-xs sm:text-sm text-slate-500 mt-0.5">
+            <p class="text-xs sm:text-sm text-md-on-surface-variant mt-1">
                 Pusat unduh laporan resmi Excel dan pemantauan penyerapan anggaran institusi
             </p>
         </div>
-    </div>
 
-    {{-- Export Actions Grid --}}
-    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-4">
-        <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs flex flex-col justify-between hover:border-blue-300 transition-colors">
-            <div>
-                <div class="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center mb-2.5">
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-                    </svg>
+        <dl class="flex flex-wrap items-center gap-x-5 gap-y-1.5 text-xs shrink-0">
+            <div class="flex items-baseline gap-2">
+                <dt class="text-md-on-surface-variant">Plafon RAB</dt>
+                <dd class="font-mono font-bold text-md-primary tabular-nums">
+                    @if ($unitId)
+                        -
+                    @else
+                        Rp {{ number_format($totalBudget, 0, ',', '.') }}
+                    @endif
+                </dd>
+            </div>
+            <span aria-hidden="true" class="hidden sm:inline-block h-3.5 w-px bg-md-outline-variant"></span>
+            <div class="flex items-baseline gap-2">
+                <dt class="text-md-on-surface-variant">Dana Terikat</dt>
+                <dd class="font-mono font-bold text-md-on-warning-container tabular-nums">
+                    Rp {{ number_format($totalTerikat, 0, ',', '.') }}
+                </dd>
+            </div>
+            <span aria-hidden="true" class="hidden sm:inline-block h-3.5 w-px bg-md-outline-variant"></span>
+            <div class="flex items-baseline gap-2">
+                <dt class="text-md-on-surface-variant">Realisasi</dt>
+                <dd class="font-mono font-bold text-md-tertiary tabular-nums">
+                    Rp {{ number_format($totalRealisasi, 0, ',', '.') }}
+                </dd>
+            </div>
+            @if (! $unitId)
+                <span aria-hidden="true" class="hidden sm:inline-block h-3.5 w-px bg-md-outline-variant"></span>
+                <div class="flex items-baseline gap-2">
+                    <dt class="text-md-on-surface-variant">Sisa Tersedia</dt>
+                    <dd class="font-mono font-bold text-md-on-surface tabular-nums">
+                        Rp {{ number_format($totalSisa, 0, ',', '.') }}
+                    </dd>
                 </div>
-                <h2 class="text-xs font-bold text-slate-900">Rekap Anggaran (RAB)</h2>
-                <p class="text-[11px] text-slate-500 mt-1">Hierarki pos, plafon, keterikatan, realisasi, dan serapan.</p>
+            @endif
+        </dl>
+    </header>
+
+    {{-- 2. Unified Export Actions Rail (hairline divided, zero icon-box clutter) --}}
+    <section
+        aria-label="Pusat unduh laporan Excel"
+        class="overflow-hidden rounded-2xl border border-md-outline-variant bg-md-outline-variant grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-px"
+    >
+        <div class="bg-md-surface-container-lowest p-4 sm:p-5 flex flex-col justify-between gap-4">
+            <div>
+                <h2 class="text-sm font-semibold text-md-primary">Rekap Anggaran (RAB)</h2>
+                <p class="text-xs text-md-on-surface-variant mt-1 leading-relaxed">
+                    Hierarki pos, plafon, keterikatan, realisasi, dan serapan.
+                </p>
             </div>
             <button
                 type="button"
                 wire:click="exportRekapAnggaran"
-                class="mt-3.5 inline-flex items-center justify-center gap-1.5 w-full py-2 px-3 rounded-xl bg-[#0F2F57] text-white text-xs font-semibold hover:bg-slate-800 transition-colors"
+                wire:loading.attr="disabled"
+                class="hallmark-control inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-full bg-md-primary px-4 text-xs font-semibold text-md-on-primary hover:bg-md-primary-hover transition-colors cursor-pointer"
             >
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" /></svg>
-                Unduh Rekap Anggaran (.xlsx)
+                <svg aria-hidden="true" class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+                </svg>
+                <span>Unduh Rekap Anggaran (.xlsx)</span>
             </button>
         </div>
 
-        {{-- Export 2: Rekap Permohonan --}}
-        <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs flex flex-col justify-between hover:border-blue-300 transition-colors">
+        <div class="bg-md-surface-container-lowest p-4 sm:p-5 flex flex-col justify-between gap-4">
             <div>
-                <div class="w-9 h-9 rounded-xl bg-blue-50 text-blue-700 flex items-center justify-center mb-2.5">
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-                    </svg>
-                </div>
-                <h2 class="text-xs font-bold text-slate-900">Rekap Permohonan Dana</h2>
-                <p class="text-[11px] text-slate-500 mt-1">Daftar pengajuan, nominal, status persetujuan, dan approver.</p>
+                <h2 class="text-sm font-semibold text-md-primary">Rekap Permohonan Dana</h2>
+                <p class="text-xs text-md-on-surface-variant mt-1 leading-relaxed">
+                    Daftar pengajuan, nominal, status persetujuan, dan approver.
+                </p>
             </div>
             <button
                 type="button"
                 wire:click="exportRekapPermohonan"
-                class="mt-3.5 inline-flex items-center justify-center gap-1.5 w-full py-2 px-3 rounded-xl bg-[#0F2F57] text-white text-xs font-semibold hover:bg-slate-800 transition-colors"
+                wire:loading.attr="disabled"
+                class="hallmark-control inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-full bg-md-primary px-4 text-xs font-semibold text-md-on-primary hover:bg-md-primary-hover transition-colors cursor-pointer"
             >
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" /></svg>
-                Unduh Rekap Permohonan (.xlsx)
+                <svg aria-hidden="true" class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+                </svg>
+                <span>Unduh Rekap Permohonan (.xlsx)</span>
             </button>
         </div>
 
-        {{-- Export 3: Rekap PPD & UMP --}}
-        <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs flex flex-col justify-between hover:border-blue-300 transition-colors">
+        <div class="bg-md-surface-container-lowest p-4 sm:p-5 flex flex-col justify-between gap-4">
             <div>
-                <div class="w-9 h-9 rounded-xl bg-purple-50 text-purple-700 flex items-center justify-center mb-2.5">
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2zm7-5a2 2 0 11-4 0 2 2 0 014 0z" />
-                    </svg>
-                </div>
-                <h2 class="text-xs font-bold text-slate-900">Rekap PPD &amp; Laporan</h2>
-                <p class="text-[11px] text-slate-500 mt-1">Pencairan kas, laporan penggunaan dana, saldo, dan tenggat.</p>
+                <h2 class="text-sm font-semibold text-md-primary">Rekap PPD &amp; Laporan</h2>
+                <p class="text-xs text-md-on-surface-variant mt-1 leading-relaxed">
+                    Pencairan kas, laporan penggunaan dana, saldo, dan tenggat.
+                </p>
             </div>
             <button
                 type="button"
                 wire:click="exportRekapPpdUmp"
-                class="mt-3.5 inline-flex items-center justify-center gap-1.5 w-full py-2 px-3 rounded-xl bg-[#0F2F57] text-white text-xs font-semibold hover:bg-slate-800 transition-colors"
+                wire:loading.attr="disabled"
+                class="hallmark-control inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-full bg-md-primary px-4 text-xs font-semibold text-md-on-primary hover:bg-md-primary-hover transition-colors cursor-pointer"
             >
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" /></svg>
-                Unduh Rekap PPD &amp; Laporan (.xlsx)
+                <svg aria-hidden="true" class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+                </svg>
+                <span>Unduh Rekap PPD &amp; Laporan (.xlsx)</span>
             </button>
         </div>
 
-        {{-- Export 4: Realisasi Bulanan --}}
-        <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs flex flex-col justify-between hover:border-blue-300 transition-colors">
+        <div class="bg-md-surface-container-lowest p-4 sm:p-5 flex flex-col justify-between gap-4">
             <div>
-                <div class="w-9 h-9 rounded-xl bg-amber-50 text-amber-700 flex items-center justify-center mb-2.5">
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
-                    </svg>
-                </div>
-                <h2 class="text-xs font-bold text-slate-900">Realisasi Bulanan Matrix</h2>
-                <p class="text-[11px] text-slate-500 mt-1">Matriks Jan-Des dengan breakdown per Sumber Dana & Asnaf.</p>
+                <h2 class="text-sm font-semibold text-md-primary">Realisasi Bulanan Matrix</h2>
+                <p class="text-xs text-md-on-surface-variant mt-1 leading-relaxed">
+                    Matriks Jan-Des dengan breakdown per Sumber Dana &amp; Asnaf.
+                </p>
             </div>
             <button
                 type="button"
                 wire:click="exportRekapRealisasi"
-                class="mt-3.5 inline-flex items-center justify-center gap-1.5 w-full py-2 px-3 rounded-xl bg-[#0F2F57] text-white text-xs font-semibold hover:bg-slate-800 transition-colors"
+                wire:loading.attr="disabled"
+                class="hallmark-control inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-full bg-md-primary px-4 text-xs font-semibold text-md-on-primary hover:bg-md-primary-hover transition-colors cursor-pointer"
             >
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" /></svg>
-                Unduh Realisasi Bulanan (.xlsx)
+                <svg aria-hidden="true" class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+                </svg>
+                <span>Unduh Realisasi Bulanan (.xlsx)</span>
             </button>
         </div>
+    </section>
 
-    </div>
-
-    {{-- Filter Bar --}}
-    <div class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-xs">
-        <div class="grid grid-cols-1 sm:grid-cols-4 gap-3">
+    {{-- 3. Unified Filter Toolbar (far-left Semua status rail + Tahun, Unit, Search) --}}
+    <section aria-label="Filter data anggaran" class="rounded-2xl bg-md-surface-container-low p-4 space-y-3">
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
             <div>
-                <label class="block text-[11px] font-semibold text-slate-600 mb-1">Tahun Anggaran</label>
+                <label for="monitoring-ta" class="block text-xs font-medium text-md-on-surface-variant mb-1">
+                    Tahun Anggaran
+                </label>
                 <select
+                    id="monitoring-ta"
                     wire:model.live="tahunAnggaranId"
-                    class="w-full text-xs rounded-xl border border-slate-200 bg-slate-50/50 py-2 px-2.5 text-slate-800 focus:bg-white focus:border-blue-500 focus:outline-hidden"
+                    class="hallmark-field w-full min-h-[44px] rounded-xl bg-md-surface-container-lowest px-3 py-2 text-xs text-md-on-surface cursor-pointer"
                 >
                     @foreach ($daftarTahun as $ta)
                         <option value="{{ $ta->id }}">TA {{ $ta->tahun }} ({{ ucfirst($ta->status) }})</option>
@@ -114,7 +152,7 @@
             </div>
 
             <div>
-                <label class="block text-[11px] font-semibold text-slate-600 mb-1">Unit / Divisi</label>
+                <label class="block text-xs font-medium text-md-on-surface-variant mb-1">Unit / Divisi</label>
                 <x-searchable-select
                     wire:model.live="unitId"
                     :options="$daftarUnit"
@@ -125,106 +163,155 @@
             </div>
 
             <div>
-                <label class="block text-[11px] font-semibold text-slate-600 mb-1">Status Pos</label>
-                <select
-                    wire:model.live="statusFilter"
-                    class="w-full text-xs rounded-xl border border-slate-200 bg-slate-50/50 py-2 px-2.5 text-slate-800 focus:bg-white focus:border-blue-500 focus:outline-hidden"
-                >
-                    <option value="">Semua Status</option>
-                    <option value="Aman">Aman</option>
-                    <option value="Limit">Limit (&ge;80%)</option>
-                    <option value="Over Budget">Over Budget (&gt;100%)</option>
-                    <option value="Tanpa Budget">Tanpa Budget</option>
-                </select>
-            </div>
-
-            <div>
-                <label class="block text-[11px] font-semibold text-slate-600 mb-1">Cari Pos Anggaran</label>
-                <input
-                    type="text"
-                    wire:model.live.debounce.300ms="search"
-                    placeholder="Kode atau nama pos..."
-                    class="w-full text-xs rounded-xl border border-slate-200 bg-slate-50/50 py-2 px-3 text-slate-800 focus:bg-white focus:border-blue-500 focus:outline-hidden"
-                />
+                <label for="monitoring-search" class="block text-xs font-medium text-md-on-surface-variant mb-1">
+                    Cari Pos Anggaran
+                </label>
+                <div class="relative">
+                    <svg aria-hidden="true" class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-md-on-surface-variant" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                    </svg>
+                    <input
+                        id="monitoring-search"
+                        type="search"
+                        wire:model.live.debounce.300ms="search"
+                        placeholder="Kode atau nama pos..."
+                        class="hallmark-field w-full min-h-[44px] rounded-xl bg-md-surface-container-lowest pl-9 pr-3 py-2 text-xs text-md-on-surface"
+                    />
+                </div>
             </div>
         </div>
-    </div>
 
-    {{-- Monitoring Table --}}
-    <div class="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-xs space-y-4">
-        <div class="flex items-center justify-between">
-            <h2 class="text-sm font-bold text-slate-900 uppercase tracking-wider">
+        <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
+            <div class="inline-flex flex-wrap items-center gap-1 rounded-xl bg-md-surface-container p-1" role="tablist" aria-label="Filter status pos anggaran">
+                <button
+                    type="button"
+                    wire:click="$set('statusFilter', '')"
+                    role="tab"
+                    aria-selected="{{ $statusFilter === '' ? 'true' : 'false' }}"
+                    class="hallmark-control inline-flex min-h-[44px] lg:min-h-[36px] items-center rounded-lg px-3 py-1.5 text-xs transition-colors cursor-pointer whitespace-nowrap {{ $statusFilter === '' ? 'bg-md-surface-container-lowest font-semibold text-md-primary shadow-2xs' : 'font-medium text-md-on-surface-variant hover:text-md-on-surface' }}"
+                >
+                    Semua Status
+                </button>
+                @foreach ([
+                    'Aman' => ['label' => 'Aman', 'dot' => 'bg-md-tertiary'],
+                    'Limit' => ['label' => 'Limit (>=80%)', 'dot' => 'bg-md-warning'],
+                    'Over Budget' => ['label' => 'Over Budget (>100%)', 'dot' => 'bg-md-error'],
+                    'Tanpa Budget' => ['label' => 'Tanpa Budget', 'dot' => 'bg-md-outline'],
+                ] as $stKey => $stMeta)
+                    <button
+                        type="button"
+                        wire:click="$set('statusFilter', '{{ $stKey }}')"
+                        role="tab"
+                        aria-selected="{{ $statusFilter === $stKey ? 'true' : 'false' }}"
+                        class="hallmark-control inline-flex min-h-[44px] lg:min-h-[36px] items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs transition-colors cursor-pointer whitespace-nowrap {{ $statusFilter === $stKey ? 'bg-md-surface-container-lowest font-semibold text-md-primary shadow-2xs' : 'font-medium text-md-on-surface-variant hover:text-md-on-surface' }}"
+                    >
+                        <span aria-hidden="true" class="h-2 w-2 rounded-full {{ $stMeta['dot'] }}"></span>
+                        <span>{{ $stMeta['label'] }}</span>
+                    </button>
+                @endforeach
+            </div>
+        </div>
+    </section>
+
+    {{-- 4. Monitoring Ledger Surface --}}
+    <section class="overflow-hidden rounded-2xl border border-md-outline-variant bg-md-surface-container-lowest">
+        <div class="flex items-center justify-between gap-3 border-b border-md-outline-variant/80 bg-md-surface-container-low/60 px-5 py-3.5">
+            <h2 class="text-sm font-semibold text-md-primary">
                 Pratinjau Data Anggaran
             </h2>
-            <span class="text-xs text-slate-500 font-medium">
+            <span class="text-xs font-medium text-md-on-surface-variant tabular-nums">
                 Total Pos: {{ $monitoringRows->count() }}
             </span>
         </div>
 
-        <div class="overflow-x-auto border border-slate-200 rounded-xl">
-            <table class="w-full text-left text-xs text-slate-700 divide-y divide-slate-200">
-                <thead class="bg-slate-50/80 text-[11px] font-bold text-slate-600 uppercase tracking-wider">
+        <div
+            wire:loading.block
+            wire:target="tahunAnggaranId,unitId,statusFilter,search"
+            role="status"
+            class="w-full border-b border-md-outline-variant bg-md-surface-container-low px-5 py-2.5 text-xs font-medium text-md-on-surface-variant"
+        >
+            Memperbarui pratinjau data anggaran...
+        </div>
+
+        <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs text-md-on-surface divide-y divide-md-outline-variant">
+                <thead class="bg-md-surface-container-low/70 text-xs font-medium text-md-on-surface-variant">
                     <tr>
-                        <th class="py-3 px-3.5">Kode</th>
-                        <th class="py-3 px-3.5">Pos Anggaran</th>
-                        <th class="py-3 px-3.5 text-right">Plafon RAB</th>
-                        <th class="py-3 px-3.5 text-right">Dana Terikat</th>
-                        <th class="py-3 px-3.5 text-right">Realisasi</th>
-                        <th class="py-3 px-3.5 text-right">Sisa Tersedia</th>
-                        <th class="py-3 px-3.5 text-center">Pemakaian</th>
-                        <th class="py-3 px-3.5 text-center">Status</th>
+                        <th scope="col" class="py-3 pl-5 pr-3 whitespace-nowrap">Kode</th>
+                        <th scope="col" class="py-3 px-3">Pos Anggaran</th>
+                        <th scope="col" class="py-3 px-3 text-right whitespace-nowrap">Plafon RAB</th>
+                        <th scope="col" class="py-3 px-3 text-right whitespace-nowrap">Dana Terikat</th>
+                        <th scope="col" class="py-3 px-3 text-right whitespace-nowrap">Realisasi</th>
+                        <th scope="col" class="py-3 px-3 text-right whitespace-nowrap">Sisa Tersedia</th>
+                        <th scope="col" class="py-3 pl-3 pr-6 text-right whitespace-nowrap">Pemakaian</th>
+                        <th scope="col" class="py-3 pl-4 pr-5 whitespace-nowrap">Status</th>
+                    </tr>
                 </thead>
-                <tbody class="divide-y divide-slate-100 bg-white">
+                <tbody class="divide-y divide-md-outline-variant/65 bg-md-surface-container-lowest">
                     @forelse ($monitoringRows as $row)
                         @php
                             $depth = $row['depth'] ?? 1;
                             $indentPx = ($depth - 1) * 16;
                         @endphp
-                        <tr class="hover:bg-slate-50/80 transition-colors {{ ($row['depth'] ?? 1) === 1 ? 'font-semibold bg-slate-50/40' : '' }}">
-                            <td class="py-2.5 px-3.5 font-mono text-slate-900 whitespace-nowrap">{{ $row['kode'] }}</td>
-                            <td class="py-2.5 px-3.5">
+                        <tr class="hover:bg-md-surface-container-low/55 transition-colors {{ $depth === 1 ? 'font-semibold bg-md-surface-container-low/40' : '' }}">
+                            <td class="py-2.5 pl-5 pr-3 font-mono text-md-primary whitespace-nowrap">
+                                {{ $row['kode'] }}
+                            </td>
+                            <td class="py-2.5 px-3 text-md-on-surface">
                                 <div style="padding-left: {{ $indentPx }}px">
                                     {{ $row['nama'] }}
                                 </div>
                             </td>
-                            <td class="py-2.5 px-3.5 text-right tabular-nums">
+                            <td class="py-2.5 px-3 text-right font-mono tabular-nums whitespace-nowrap">
                                 @if ($unitId)
-                                    <span class="text-slate-400">-</span>
+                                    <span class="text-md-on-surface-variant">-</span>
                                 @else
                                     Rp {{ number_format($row['effective_budget'], 0, ',', '.') }}
                                 @endif
                             </td>
-                            <td class="py-2.5 px-3.5 text-right tabular-nums text-amber-700">
+                            <td class="py-2.5 px-3 text-right font-mono tabular-nums whitespace-nowrap text-md-on-warning-container">
                                 Rp {{ number_format($row['dana_terikat'], 0, ',', '.') }}
                             </td>
-                            <td class="py-2.5 px-3.5 text-right tabular-nums text-emerald-700">
+                            <td class="py-2.5 px-3 text-right font-mono tabular-nums whitespace-nowrap text-md-tertiary">
                                 Rp {{ number_format($row['realisasi'], 0, ',', '.') }}
                             </td>
-                            <td class="py-2.5 px-3.5 text-right tabular-nums font-medium text-slate-900">
+                            <td class="py-2.5 px-3 text-right font-mono tabular-nums whitespace-nowrap font-semibold text-md-on-surface">
                                 @if ($unitId)
-                                    <span class="text-slate-400">-</span>
+                                    <span class="text-md-on-surface-variant">-</span>
                                 @else
                                     Rp {{ number_format($row['sisa_tersedia'], 0, ',', '.') }}
                                 @endif
                             </td>
-                            <td class="py-2.5 px-3.5 text-center tabular-nums">
+                            <td class="py-2.5 pl-3 pr-6 text-right font-mono tabular-nums whitespace-nowrap">
                                 {{ $row['pemakaian_persen'] }}%
                             </td>
-                            <td class="py-2.5 px-3.5 text-center whitespace-nowrap">
+                            <td class="py-2.5 pl-4 pr-5 whitespace-nowrap">
                                 @if ($row['status'] === 'Aman')
-                                    <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">Aman</span>
+                                    <span class="inline-flex items-center gap-1.5 text-xs font-medium text-md-tertiary">
+                                        <span aria-hidden="true" class="h-2 w-2 rounded-full bg-md-tertiary"></span>
+                                        <span>Aman</span>
+                                    </span>
                                 @elseif ($row['status'] === 'Limit')
-                                    <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-700 border border-amber-200">Limit</span>
+                                    <span class="inline-flex items-center gap-1.5 text-xs font-medium text-md-on-warning-container">
+                                        <span aria-hidden="true" class="h-2 w-2 rounded-full bg-md-warning"></span>
+                                        <span>Limit</span>
+                                    </span>
                                 @elseif ($row['status'] === 'Over Budget')
-                                    <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-rose-50 text-rose-700 border border-rose-200">Over Budget</span>
+                                    <span class="inline-flex items-center gap-1.5 text-xs font-medium text-md-error">
+                                        <span aria-hidden="true" class="h-2 w-2 rounded-full bg-md-error"></span>
+                                        <span>Over Budget</span>
+                                    </span>
                                 @else
-                                    <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-600">Tanpa Budget</span>
+                                    <span class="inline-flex items-center gap-1.5 text-xs font-medium text-md-on-surface-variant">
+                                        <span aria-hidden="true" class="h-2 w-2 rounded-full bg-md-outline"></span>
+                                        <span>Tanpa Budget</span>
+                                    </span>
                                 @endif
                             </td>
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="8" class="py-8 text-center text-slate-400">
+                            <td colspan="8" class="py-10 text-center text-md-on-surface-variant">
                                 Tidak ada data pos anggaran yang memenuhi kriteria filter.
                             </td>
                         </tr>
@@ -232,5 +319,5 @@
                 </tbody>
             </table>
         </div>
-    </div>
+    </section>
 </div>

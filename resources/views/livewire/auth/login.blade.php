@@ -537,7 +537,7 @@
                       </svg>
                     @else
                       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                        <path d="M2.5 12s3.4-6 9.5-6 9.5 6 9.5 6-3.4 6-9.5 6-9.5-6Z"/>
+                        <path d="M2.5 12s3.4-6 9.5-6 9.5 6 9.5 6-3.4 6-9.5 6-9.5-6-9.5-6Z"/>
                         <circle cx="12" cy="12" r="2.6"/>
                       </svg>
                     @endif
@@ -605,7 +605,7 @@
             <div class="form-footer">
               <span>Akses internal</span>
               <span class="footer-dot"></span>
-              <span>LAZ Al Azhar</span>
+              <span>Al Azhar Peduli</span>
             </div>
             <div class="secure-note">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">

@@ -68,51 +68,51 @@ class PermohonanIndex extends Component
         return match ($status) {
             'draft' => [
                 'label' => 'Draft',
-                'class' => 'bg-slate-100 text-slate-700 border-slate-200',
+                'class' => 'bg-md-surface-container text-md-on-surface-variant border-md-outline-variant',
             ],
             'menunggu_tu' => [
                 'label' => 'Menunggu Pos Anggaran TU',
-                'class' => 'bg-amber-50 text-amber-800 border-amber-200',
+                'class' => 'bg-md-warning-container text-md-on-warning-container border-md-warning-outline',
             ],
             'diajukan' => [
                 'label' => 'Menunggu Persetujuan',
-                'class' => 'bg-blue-50 text-blue-700 border-blue-200',
+                'class' => 'bg-md-primary-container text-md-on-primary-container border-md-primary/25',
             ],
             'menunggu_kadiv' => [
                 'label' => 'Menunggu Pemeriksaan Kadiv',
-                'class' => 'bg-indigo-50 text-indigo-700 border-indigo-200',
+                'class' => 'bg-md-primary-container text-md-on-primary-container border-md-primary/25',
             ],
             'diketahui_kadiv' => [
                 'label' => $approvedProvisionally ? 'Disetujui Sementara (Belum Siap Cair)' : 'Menunggu Persetujuan Keuangan',
-                'class' => 'bg-purple-50 text-purple-700 border-purple-200',
+                'class' => 'bg-md-secondary-container text-md-on-secondary-container border-md-outline-variant',
             ],
             'disetujui_keuangan' => [
                 'label' => 'Disetujui Keuangan (Terikat)',
-                'class' => 'bg-emerald-50 text-emerald-700 border-emerald-200',
+                'class' => 'bg-md-tertiary-container text-md-on-tertiary-container border-md-tertiary/25',
             ],
             'perlu_perbaikan' => [
                 'label' => 'Perlu Perbaikan',
-                'class' => 'bg-amber-50 text-amber-800 border-amber-200',
+                'class' => 'bg-md-warning-container text-md-on-warning-container border-md-warning-outline',
             ],
             'ditolak' => [
                 'label' => 'Ditolak',
-                'class' => 'bg-red-50 text-red-700 border-red-200',
+                'class' => 'bg-md-error-container text-md-on-error-container border-md-error/30',
             ],
             'dibatalkan' => [
                 'label' => 'Void',
-                'class' => 'bg-slate-100 text-slate-500 border-slate-200',
+                'class' => 'bg-md-surface-container text-md-on-surface-variant border-md-outline-variant',
             ],
             'dicairkan' => [
                 'label' => 'Dicairkan',
-                'class' => 'bg-teal-50 text-teal-700 border-teal-200',
+                'class' => 'bg-md-tertiary-container text-md-on-tertiary-container border-md-tertiary/25',
             ],
             'selesai' => [
                 'label' => 'Selesai',
-                'class' => 'bg-emerald-100 text-emerald-800 border-emerald-300',
+                'class' => 'bg-md-tertiary-container text-md-on-tertiary-container border-md-tertiary/30',
             ],
             default => [
                 'label' => ucfirst($status),
-                'class' => 'bg-slate-100 text-slate-600 border-slate-200',
+                'class' => 'bg-md-surface-container text-md-on-surface-variant border-md-outline-variant',
             ],
         };
     }
